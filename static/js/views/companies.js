@@ -1,6 +1,6 @@
 /* Panel de superadmin: gestionar empresas de la plataforma. */
 
-import { api, apiPatch, apiPost } from "../api.js";
+import { api, apiDelete, apiPatch, apiPost } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
 import { state } from "../store.js";
@@ -43,9 +43,12 @@ function companyRow(company, myCompanyId) {
           ${ui.icon("edit")}
         </button>
         ${!isOwn
-          ? company.is_active
-            ? ui.html`<button class="icon-btn" data-suspend-company="${company.id}" title="${t("co_suspend")}" aria-label="${t("co_suspend")} ${company.name}">${ui.icon("x-circle")}</button>`
-            : ui.html`<button class="icon-btn" data-activate-company="${company.id}" title="${t("co_reactivate")}" aria-label="${t("co_reactivate")} ${company.name}">${ui.icon("check-circle")}</button>`
+          ? ui.html`
+              ${company.is_active
+                ? ui.html`<button class="icon-btn" data-suspend-company="${company.id}" title="${t("co_suspend")}" aria-label="${t("co_suspend")} ${company.name}">${ui.icon("x-circle")}</button>`
+                : ui.html`<button class="icon-btn" data-activate-company="${company.id}" title="${t("co_reactivate")}" aria-label="${t("co_reactivate")} ${company.name}">${ui.icon("check-circle")}</button>`}
+              <button class="icon-btn" data-delete-company="${company.id}" title="${t("co_delete")}" aria-label="${t("co_delete")} ${company.name}" style="color:var(--danger)">${ui.icon("trash")}</button>
+            `
           : ""}
       </td>
     </tr>
@@ -315,6 +318,26 @@ export async function renderCompanies() {
           try {
             await apiPatch(`/platform/companies/${company.id}`, { is_active: true });
             ui.toast(t("co_reactivated_toast", { name: company.name }));
+            window.dispatchEvent(new Event("tf:refresh"));
+          } catch (err) {
+            ui.toast(err.message, "error");
+          }
+        });
+      });
+
+      view.querySelectorAll("[data-delete-company]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const company = companies.find((c) => String(c.id) === button.dataset.deleteCompany);
+          const ok = await ui.confirmDialog({
+            title: t("co_confirm_delete_title"),
+            message: t("co_confirm_delete_msg", { name: company.name }),
+            confirmLabel: t("co_delete"),
+            danger: true,
+          });
+          if (!ok) return;
+          try {
+            await apiDelete(`/platform/companies/${company.id}`);
+            ui.toast(t("co_deleted_toast", { name: company.name }));
             window.dispatchEvent(new Event("tf:refresh"));
           } catch (err) {
             ui.toast(err.message, "error");

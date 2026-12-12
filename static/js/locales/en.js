@@ -586,4 +586,29 @@ export default {
   reset_done_title: "Password updated",
   reset_done_sub: "You can now sign in with your new password.",
   reset_go_login: "Sign in now",
+
+  // Company deletion (superadmin)
+  co_delete: "Delete",
+  co_confirm_delete_title: "Permanently delete company",
+  co_confirm_delete_msg: "Permanently delete “{name}”? All its users, tickets, comments, attachments and settings will be erased. This cannot be undone.",
+  co_deleted_toast: "Company “{name}” deleted",
+
+  // Privacy
+  nav_privacy: "Privacy",
+  priv_eyebrow: "Privacy & data protection",
+  priv_title: "Privacy Policy",
+  priv_sub: "How we protect your data on TicketsFix (Swiss FADP / GDPR).",
+  priv_back: "Back",
+  priv_sec_operator_title: "1. Service operator",
+  priv_sec_operator_body: "TicketsFix is operated by makotech.ch (Switzerland). For any privacy, export or deletion request, contact info@makotech.ch.",
+  priv_sec_roles_title: "2. Roles and multi-tenant isolation",
+  priv_sec_roles_body: "Each company operates in a strictly isolated workspace. For platform account data, makotech.ch acts as data controller. For tickets, messages and attachments managed inside a company's workspace, that company is the data controller and makotech.ch acts solely as data processor.",
+  priv_sec_data_title: "3. Data processed and purpose",
+  priv_sec_data_body: "We only store the data required to run support workflows: name, email address, PBKDF2-SHA256 hashed passwords, tickets, comments, attachments and audit logs. We never sell or share data for advertising.",
+  priv_sec_infra_title: "4. Swiss hosting and sub-processors",
+  priv_sec_infra_body: "The application, database and uploaded attachments are hosted in Switzerland (Oracle Cloud Infrastructure, Zurich eu-zurich-1 region). Transactional emails (verification, password reset and notifications) are delivered via Hostinger from service@makotech.ch.",
+  priv_sec_cookies_title: "5. Cookies and local storage",
+  priv_sec_cookies_body: "We use only one strictly necessary session cookie (tf_session, HttpOnly, SameSite=Lax) plus browser local storage for dark mode and language preferences. We use no tracking cookies or third-party analytics.",
+  priv_sec_retention_title: "6. Backups and deletion",
+  priv_sec_retention_body: "Daily backups are retained for 14 days. You may request access, correction, export or permanent deletion of your company and all its data at any time by writing to info@makotech.ch.",
 };

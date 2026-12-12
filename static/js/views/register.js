@@ -79,7 +79,7 @@ export function renderRegister(root, { config, onBack }) {
                 <a href="#/login" id="go-login">${t("reg_go_login")}</a>
               </p>
               <p class="login-legal">${t("reg_legal")}</p>
-              <p class="auth-credit">Powered by <a href="https://makotech.ch" target="_blank" rel="noopener noreferrer">makotech.ch</a></p>
+              <p class="auth-credit">Powered by <a href="https://makotech.ch" target="_blank" rel="noopener noreferrer">makotech.ch</a> · <a href="#/privacy">${t("nav_privacy")}</a></p>
             </div>
           </section>
         </div>

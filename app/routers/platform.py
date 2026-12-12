@@ -163,3 +163,43 @@ def update_company(
         [*ACTIVE_STATUSES, company_id],
     ).fetchone()
     return {"company": _serialize_company(fresh)}
+
+
+@router.delete("/companies/{company_id}")
+def delete_company(company_id: int, admin: SuperAdmin, db: Db) -> dict:
+    """Elimina definitivamente una empresa y todos sus datos y archivos adjuntos."""
+    row = db.execute("SELECT id, name FROM companies WHERE id = ?", (company_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    if company_id == admin["company_id"]:
+        raise HTTPException(
+            status_code=400, detail="No puedes eliminar tu propia empresa"
+        )
+
+    files = [
+        r["stored_name"]
+        for r in db.execute(
+            "SELECT a.stored_name FROM attachments a "
+            "JOIN tickets t ON t.id = a.ticket_id WHERE t.company_id = ?",
+            (company_id,),
+        ).fetchall()
+    ]
+
+    with db:
+        db.execute("DELETE FROM email_outbox WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM tickets WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM categories WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM sla_policies WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM settings WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM users WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM companies WHERE id = ?", (company_id,))
+
+    for stored_name in files:
+        path = config.UPLOAD_DIR / stored_name
+        try:
+            if path.is_file():
+                path.unlink()
+        except OSError:
+            pass
+
+    return {"ok": True, "deleted_files": len(files)}

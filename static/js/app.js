@@ -5,6 +5,7 @@ import { state, loadMeta, loadNotifications, isStaff, isAdmin, isSuperAdmin } fr
 import { renderLogin } from "./views/login.js";
 import { renderRegister } from "./views/register.js";
 import { renderForgot, renderReset } from "./views/reset.js";
+import { renderPrivacy, renderPublicPrivacy } from "./views/privacy.js";
 import { renderDashboard } from "./views/dashboard.js";
 import { renderTickets } from "./views/tickets.js";
 import { renderTicket } from "./views/ticket.js";
@@ -51,7 +52,7 @@ function parseRoute() {
   const query = Object.fromEntries(new URLSearchParams(queryPart || ""));
   let name = segments[0] || "dashboard";
   if (name === "tickets" && segments[1]) name = "ticket";
-  if (!["dashboard", "tickets", "ticket", "users", "settings", "profile", "companies"].includes(name)) {
+  if (!["dashboard", "tickets", "ticket", "users", "settings", "profile", "companies", "privacy"].includes(name)) {
     name = "dashboard";
   }
   return { name, segments, query };
@@ -116,6 +117,7 @@ async function renderRoute() {
     settings: renderSettings,
     profile: renderProfile,
     companies: renderCompanies,
+    privacy: renderPrivacy,
   };
 
   try {
@@ -219,9 +221,11 @@ function shellHtml() {
             ${ui.icon("logout")}
           </button>
         </div>
-        <a class="brand-credit" href="https://makotech.ch" target="_blank" rel="noopener noreferrer">
-          by <strong>makotech.ch</strong>
-        </a>
+        <div class="brand-credit">
+          <a href="https://makotech.ch" target="_blank" rel="noopener noreferrer">by <strong>makotech.ch</strong></a>
+          <span> · </span>
+          <a href="#/privacy">${t("nav_privacy")}</a>
+        </div>
       </div>
     </aside>
 
@@ -522,10 +526,29 @@ function showReset() {
   });
 }
 
+function showPrivacy() {
+  authView = "privacy";
+  stopPolling();
+  state.user = null;
+  state.company = null;
+  state.meta = null;
+  setCsrf("");
+  app.className = "";
+  document.title = `${state.config?.site_name || "TicketsFix"} · ${t("nav_privacy")}`;
+  renderPublicPrivacy(app, {
+    config: state.config,
+    onBack() {
+      window.location.hash = "#/login";
+      showLogin();
+    },
+  });
+}
+
 function showAuthByHash() {
   if (window.location.hash.startsWith("#/register")) showRegister();
   else if (window.location.hash.startsWith("#/forgot")) showForgot();
   else if (window.location.hash.startsWith("#/reset")) showReset();
+  else if (window.location.hash.startsWith("#/privacy")) showPrivacy();
   else showLogin();
 }
 
@@ -589,6 +612,8 @@ window.addEventListener("tf:lang", () => {
     showForgot();
   } else if (authView === "reset") {
     showReset();
+  } else if (authView === "privacy") {
+    showPrivacy();
   } else {
     showLogin();
   }

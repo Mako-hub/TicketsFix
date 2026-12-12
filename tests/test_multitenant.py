@@ -472,3 +472,67 @@ def test_forgot_and_reset_password_flow(client):
         ).status_code == 200
     finally:
         tc_u.close()
+
+
+def test_superadmin_permanent_company_deletion(client):
+    from app import config
+
+    headers = login(client, "admin")
+    me = client.get("/api/auth/me").json()
+    own_id = me["company"]["id"]
+
+    # No puede borrar su propia empresa.
+    assert client.delete(f"/api/platform/companies/{own_id}", headers=headers).status_code == 400
+
+    # Crear empresa temporal con un ticket y un archivo adjunto en disco.
+    created = client.post(
+        "/api/platform/companies",
+        headers=headers,
+        json={
+            "name": "Borrar Temporal",
+            "admin_name": "Elena Temp",
+            "admin_email": "elena@borrar-temp.example",
+            "admin_password": "TempPassword123!",
+        },
+    )
+    assert created.status_code == 201
+    company_id = created.json()["company"]["id"]
+
+    with TestClient(app) as tc_tmp:
+        logged = tc_tmp.post(
+            "/api/auth/login",
+            json={"email": "elena@borrar-temp.example", "password": "TempPassword123!"},
+        )
+        assert logged.status_code == 200
+        h_tmp = {"X-CSRF-Token": logged.json()["csrf_token"]}
+        ticket = new_ticket(tc_tmp, h_tmp, subject="Ticket para borrar")
+        up = tc_tmp.post(
+            f"/api/tickets/{ticket['id']}/attachments",
+            headers=h_tmp,
+            files=[("files", ("doc.txt", b"borrar este archivo", "text/plain"))],
+        )
+        assert up.status_code == 201
+
+    conn = connect()
+    try:
+        stored = conn.execute(
+            "SELECT stored_name FROM attachments WHERE ticket_id = ?", (ticket["id"],)
+        ).fetchone()["stored_name"]
+    finally:
+        conn.close()
+    assert (config.UPLOAD_DIR / stored).is_file()
+
+    # Borrado definitivo como superadmin.
+    deleted = client.delete(f"/api/platform/companies/{company_id}", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["deleted_files"] == 1
+    assert not (config.UPLOAD_DIR / stored).exists()
+
+    conn = connect()
+    try:
+        assert conn.execute("SELECT 1 FROM companies WHERE id = ?", (company_id,)).fetchone() is None
+        assert conn.execute("SELECT 1 FROM users WHERE company_id = ?", (company_id,)).fetchone() is None
+        assert conn.execute("SELECT 1 FROM tickets WHERE company_id = ?", (company_id,)).fetchone() is None
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()

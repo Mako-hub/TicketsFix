@@ -586,4 +586,29 @@ export default {
   reset_done_title: "Password aggiornata",
   reset_done_sub: "Ora puoi accedere con la tua nuova password.",
   reset_go_login: "Accedi ora",
+
+  // Company deletion (superadmin)
+  co_delete: "Elimina",
+  co_confirm_delete_title: "Elimina definitivamente azienda",
+  co_confirm_delete_msg: "Eliminare definitivamente «{name}»? Tutti gli utenti, i ticket, i commenti, gli allegati e le impostazioni verranno cancellati. L'azione è irreversibile.",
+  co_deleted_toast: "Azienda «{name}» eliminata",
+
+  // Privacy
+  nav_privacy: "Privacy",
+  priv_eyebrow: "Privacy e protezione dati",
+  priv_title: "Informativa sulla privacy",
+  priv_sub: "Come proteggiamo i tuoi dati su TicketsFix (LPD Svizzera / GDPR).",
+  priv_back: "Indietro",
+  priv_sec_operator_title: "1. Titolare del servizio",
+  priv_sec_operator_body: "TicketsFix è gestito da makotech.ch (Svizzera). Per richieste relative a privacy, esportazione o cancellazione dei dati, scrivi a info@makotech.ch.",
+  priv_sec_roles_title: "2. Ruoli e isolamento multi-azienda",
+  priv_sec_roles_body: "Ogni azienda opera in uno spazio completamente isolato. Per gli account registrati sulla piattaforma, makotech.ch agisce come titolare del trattamento. Per i ticket, i messaggi e gli allegati gestiti nello spazio di ciascuna azienda, tale azienda è il titolare e makotech.ch agisce unicamente come responsabile del trattamento.",
+  priv_sec_data_title: "3. Dati trattati e finalità",
+  priv_sec_data_body: "Archiviamo solo i dati necessari al servizio di supporto: nome, indirizzo email, password protette con PBKDF2-SHA256, ticket, commenti, allegati e registri di audit. Non vendiamo né condividiamo mai i dati per scopi pubblicitari.",
+  priv_sec_infra_title: "4. Hosting in Svizzera e sub-responsabili",
+  priv_sec_infra_body: "L'applicazione, il database e gli allegati sono ospitati in Svizzera (Oracle Cloud Infrastructure, regione Zurigo eu-zurich-1). Le email transazionali (conferma, recupero password e notifiche) vengono inviate tramite Hostinger da service@makotech.ch.",
+  priv_sec_cookies_title: "5. Cookie e memoria locale",
+  priv_sec_cookies_body: "Utilizziamo solo un cookie tecnico di sessione strettamente necessario (tf_session, HttpOnly, SameSite=Lax) e la memoria locale del browser per tema scuro e lingua. Non utilizziamo cookie di tracciamento né analytics di terze parti.",
+  priv_sec_retention_title: "6. Backup e cancellazione",
+  priv_sec_retention_body: "I backup giornalieri vengono conservati per 14 giorni. Puoi richiedere in qualsiasi momento l'accesso, la rettifica, l'esportazione o l'eliminazione definitiva della tua azienda e di tutti i suoi dati scrivendo a info@makotech.ch.",
 };

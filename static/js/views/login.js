@@ -139,7 +139,7 @@ export function renderLogin(root, { config, onLogin }) {
             ` : ""}
 
             <p class="login-legal">${t("login_legal")}</p>
-            <p class="auth-credit">Powered by <a href="https://makotech.ch" target="_blank" rel="noopener noreferrer">makotech.ch</a></p>
+            <p class="auth-credit">Powered by <a href="https://makotech.ch" target="_blank" rel="noopener noreferrer">makotech.ch</a> · <a href="#/privacy">${t("nav_privacy")}</a></p>
           </div>
         </section>
       </div>

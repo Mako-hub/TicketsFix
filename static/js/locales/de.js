@@ -586,4 +586,29 @@ export default {
   reset_done_title: "Passwort aktualisiert",
   reset_done_sub: "Du kannst dich jetzt mit deinem neuen Passwort anmelden.",
   reset_go_login: "Jetzt anmelden",
+
+  // Company deletion (superadmin)
+  co_delete: "Löschen",
+  co_confirm_delete_title: "Unternehmen endgültig löschen",
+  co_confirm_delete_msg: "„{name}“ dauerhaft löschen? Alle Benutzer, Tickets, Kommentare, Anhänge und Einstellungen werden unwiderruflich entfernt.",
+  co_deleted_toast: "Unternehmen „{name}“ gelöscht",
+
+  // Privacy
+  nav_privacy: "Datenschutz",
+  priv_eyebrow: "Datenschutz",
+  priv_title: "Datenschutzerklärung",
+  priv_sub: "Wie wir deine Daten bei TicketsFix schützen (Schweizer DSG / DSGVO).",
+  priv_back: "Zurück",
+  priv_sec_operator_title: "1. Betreiber des Dienstes",
+  priv_sec_operator_body: "TicketsFix wird von makotech.ch (Schweiz) betrieben. Für Anfragen zu Datenschutz, Datenexport oder Löschung schreibe an info@makotech.ch.",
+  priv_sec_roles_title: "2. Rollen und Mandantentrennung",
+  priv_sec_roles_body: "Jedes Unternehmen arbeitet in einem vollständig isolierten Bereich. Für Plattform-Konten handelt makotech.ch als Verantwortlicher. Für Tickets, Nachrichten und Anhänge innerhalb eines Unternehmensbereichs ist das jeweilige Unternehmen der Verantwortliche und makotech.ch handelt ausschließlich als Auftragsbearbeiter.",
+  priv_sec_data_title: "3. Verarbeitete Daten und Zweck",
+  priv_sec_data_body: "Wir speichern nur die für den Support erforderlichen Daten: Name, E-Mail-Adresse, mit PBKDF2-SHA256 gehashte Passwörter, Tickets, Kommentare, Anhänge und Audit-Protokolle. Wir verkaufen oder teilen niemals Daten für Werbung.",
+  priv_sec_infra_title: "4. Hosting in der Schweiz & Unterauftragsbearbeiter",
+  priv_sec_infra_body: "Anwendung, Datenbank und hochgeladene Anhänge werden in der Schweiz gehostet (Oracle Cloud Infrastructure, Region Zürich eu-zurich-1). Transaktionale E-Mails (Bestätigung, Passwort-Reset und Benachrichtigungen) werden über Hostinger von service@makotech.ch versendet.",
+  priv_sec_cookies_title: "5. Cookies und lokaler Speicher",
+  priv_sec_cookies_body: "Wir verwenden ausschließlich ein technisch notwendiges Sitzungs-Cookie (tf_session, HttpOnly, SameSite=Lax) sowie den lokalen Browserspeicher für Design und Sprache. Keine Tracking-Cookies und keine Drittanbieter-Analysen.",
+  priv_sec_retention_title: "6. Backups und Löschung",
+  priv_sec_retention_body: "Tägliche Backups werden 14 Tage lang aufbewahrt. Du kannst jederzeit Auskunft, Berichtigung, Export oder die endgültige Löschung deines Unternehmens und aller Daten per E-Mail an info@makotech.ch anfordern.",
 };
