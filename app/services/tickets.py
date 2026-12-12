@@ -1,0 +1,820 @@
+"""Ticket domain logic: queries, lifecycle, SLA targets, comments, attachments."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException
+
+from app.deps import TICKET_SELECT
+from app.security import iso, now_iso, utcnow
+from app.services.activity import add_event, enqueue_email, notify, notify_staff
+from app.services.serializers import (
+    attachment_item,
+    comment_item,
+    event_item,
+    ticket_summary,
+)
+
+ACTIVE_STATUSES = ("open", "in_progress", "waiting")
+ALL_STATUSES = ("open", "in_progress", "waiting", "resolved", "closed")
+PRIORITIES = ("low", "normal", "high", "urgent")
+
+STATUS_TRANSITIONS = {
+    "open": {"in_progress", "waiting", "resolved", "closed"},
+    "in_progress": {"open", "waiting", "resolved", "closed"},
+    "waiting": {"open", "in_progress", "resolved", "closed"},
+    "resolved": {"closed", "open"},
+    "closed": {"open"},
+}
+
+SORT_MAP = {
+    "updated": "t.last_activity_at DESC, t.id DESC",
+    "created": "t.created_at DESC, t.id DESC",
+    "oldest": "t.last_activity_at ASC, t.id ASC",
+    "priority": (
+        "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 "
+        "WHEN 'normal' THEN 2 ELSE 3 END ASC, t.last_activity_at DESC"
+    ),
+    "due": (
+        "CASE WHEN t.resolution_due_at IS NULL THEN 1 ELSE 0 END ASC, "
+        "t.resolution_due_at ASC"
+    ),
+}
+
+
+def get_setting(
+    conn: sqlite3.Connection,
+    key: str,
+    default: str | None = None,
+    *,
+    company_id: int = 0,
+) -> str | None:
+    row = conn.execute(
+        "SELECT value FROM settings WHERE company_id = ? AND key = ?",
+        (company_id, key),
+    ).fetchone()
+    return row["value"] if row else default
+
+
+def _like(term: str) -> str:
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _tag_names(conn: sqlite3.Connection, ticket_id: int) -> list[str]:
+    rows = conn.execute(
+        "SELECT tg.name FROM ticket_tags tt JOIN tags tg ON tg.id = tt.tag_id "
+        "WHERE tt.ticket_id = ? ORDER BY tg.name",
+        (ticket_id,),
+    ).fetchall()
+    return [row["name"] for row in rows]
+
+
+def set_tags(conn: sqlite3.Connection, ticket_id: int, tags: list[str]) -> list[str]:
+    conn.execute("DELETE FROM ticket_tags WHERE ticket_id = ?", (ticket_id,))
+    clean: list[str] = []
+    for raw in tags:
+        name = raw.strip().lower()[:30].strip("-")
+        if not name or name in clean:
+            continue
+        conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (name,))
+        tag = conn.execute("SELECT id FROM tags WHERE name = ?", (name,)).fetchone()
+        if tag:
+            conn.execute(
+                "INSERT OR IGNORE INTO ticket_tags (ticket_id, tag_id) VALUES (?, ?)",
+                (ticket_id, tag["id"]),
+            )
+            clean.append(name)
+    conn.execute(
+        "UPDATE tickets SET tags_cache = ? WHERE id = ?",
+        (json.dumps(clean, ensure_ascii=False), ticket_id),
+    )
+    return clean
+
+
+def _tags_map(conn: sqlite3.Connection, ids: list[int]) -> dict[int, list[str]]:
+    if not ids:
+        return {}
+    placeholders = ",".join("?" * len(ids))
+    rows = conn.execute(
+        f"SELECT tt.ticket_id, tg.name FROM ticket_tags tt "
+        f"JOIN tags tg ON tg.id = tt.tag_id WHERE tt.ticket_id IN ({placeholders}) "
+        f"ORDER BY tg.name",
+        ids,
+    ).fetchall()
+    result: dict[int, list[str]] = {}
+    for row in rows:
+        result.setdefault(row["ticket_id"], []).append(row["name"])
+    return result
+
+
+def _counts_map(
+    conn: sqlite3.Connection, ids: list[int], table: str, *, public_only: bool = False
+) -> dict[int, int]:
+    if not ids:
+        return {}
+    placeholders = ",".join("?" * len(ids))
+    extra = " AND is_internal = 0" if public_only and table == "comments" else ""
+    rows = conn.execute(
+        f"SELECT ticket_id, COUNT(*) AS n FROM {table} "
+        f"WHERE ticket_id IN ({placeholders}){extra} GROUP BY ticket_id",
+        ids,
+    ).fetchall()
+    return {row["ticket_id"]: row["n"] for row in rows}
+
+
+def _paginate(page: int, per_page: int) -> tuple[int, int, int]:
+    page = max(1, page)
+    per_page = min(100, max(5, per_page))
+    return page, per_page, (page - 1) * per_page
+
+
+def list_tickets(
+    conn: sqlite3.Connection,
+    user: dict,
+    *,
+    q: str | None = None,
+    statuses: list[str] | None = None,
+    priorities: list[str] | None = None,
+    category_id: int | None = None,
+    assignee: str | None = None,
+    tag: str | None = None,
+    sla: str | None = None,
+    sort: str = "updated",
+    view: str | None = None,
+    page: int = 1,
+    per_page: int = 15,
+) -> dict:
+    now = utcnow()
+    now_s = iso(now)
+    where: list[str] = ["t.company_id = ?"]
+    params: list[object] = [user["company_id"]]
+
+    if user["role"] == "requester":
+        where.append("t.requester_id = ?")
+        params.append(user["id"])
+    elif view == "mine":
+        where.append("t.assignee_id = ?")
+        params.append(user["id"])
+    elif view == "unassigned":
+        where.append("t.assignee_id IS NULL")
+        where.append(f"t.status IN ({','.join('?' * len(ACTIVE_STATUSES))})")
+        params.extend(ACTIVE_STATUSES)
+
+    if q:
+        needle = _like(q.strip())
+        where.append(
+            "(t.subject LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\' "
+            "OR t.ref LIKE ? ESCAPE '\\' OR t.tags_cache LIKE ? ESCAPE '\\')"
+        )
+        params.extend([needle, needle, needle, needle])
+
+    if statuses:
+        valid = [s for s in statuses if s in ALL_STATUSES]
+        if valid:
+            where.append(f"t.status IN ({','.join('?' * len(valid))})")
+            params.extend(valid)
+
+    if priorities:
+        valid = [p for p in priorities if p in PRIORITIES]
+        if valid:
+            where.append(f"t.priority IN ({','.join('?' * len(valid))})")
+            params.extend(valid)
+
+    if category_id:
+        where.append("t.category_id = ?")
+        params.append(category_id)
+
+    if assignee:
+        if assignee == "me":
+            where.append("t.assignee_id = ?")
+            params.append(user["id"])
+        elif assignee == "unassigned":
+            where.append("t.assignee_id IS NULL")
+        elif assignee.isdigit():
+            where.append("t.assignee_id = ?")
+            params.append(int(assignee))
+
+    if tag:
+        where.append(
+            "EXISTS (SELECT 1 FROM ticket_tags tt JOIN tags tg ON tg.id = tt.tag_id "
+            "WHERE tt.ticket_id = t.id AND tg.name = ?)"
+        )
+        params.append(tag.strip().lower())
+
+    if sla == "breached":
+        where.append("t.status NOT IN ('resolved', 'closed')")
+        where.append(
+            "((t.first_response_at IS NULL AND t.response_due_at IS NOT NULL "
+            "AND t.response_due_at < ?) OR (t.resolved_at IS NULL "
+            "AND t.resolution_due_at IS NOT NULL AND t.resolution_due_at < ?))"
+        )
+        params.extend([now_s, now_s])
+    elif sla == "at_risk":
+        where.append("t.status NOT IN ('resolved', 'closed')")
+        where.append(
+            "NOT ((t.first_response_at IS NULL AND t.response_due_at IS NOT NULL "
+            "AND t.response_due_at < ?) OR (t.resolved_at IS NULL "
+            "AND t.resolution_due_at IS NOT NULL AND t.resolution_due_at < ?))"
+        )
+        where.append(
+            "t.resolution_due_at IS NOT NULL AND julianday(t.resolution_due_at) > julianday(?) "
+            "AND julianday(?) >= julianday(t.resolution_due_at) - 0.2 * "
+            "(julianday(t.resolution_due_at) - julianday(t.created_at))"
+        )
+        params.extend([now_s, now_s, now_s, now_s])
+
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    total = conn.execute(f"SELECT COUNT(*) AS n FROM tickets t{clause}", params).fetchone()["n"]
+
+    page, per_page, offset = _paginate(page, per_page)
+    order = SORT_MAP.get(sort, SORT_MAP["updated"])
+    rows = conn.execute(
+        f"{TICKET_SELECT}{clause} ORDER BY {order} LIMIT ? OFFSET ?",
+        [*params, per_page, offset],
+    ).fetchall()
+
+    ids = [row["id"] for row in rows]
+    tags = _tags_map(conn, ids)
+    comments = _counts_map(
+        conn, ids, "comments", public_only=user["role"] == "requester"
+    )
+    attachments = _counts_map(conn, ids, "attachments")
+
+    items = [
+        ticket_summary(
+            dict(row),
+            tags=tags.get(row["id"], []),
+            comments_count=comments.get(row["id"], 0),
+            attachments_count=attachments.get(row["id"], 0),
+            now=now,
+        )
+        for row in rows
+    ]
+    pages = max(1, (total + per_page - 1) // per_page)
+    return {
+        "items": items,
+        "total": total,
+        "page": min(page, pages),
+        "per_page": per_page,
+        "pages": pages,
+    }
+
+
+def get_ticket_detail(conn: sqlite3.Connection, row: sqlite3.Row, user: dict) -> dict:
+    now = utcnow()
+    data = dict(row)
+    ticket_id = data["id"]
+    is_staff = user["role"] in ("admin", "agent")
+    tags = _tag_names(conn, ticket_id)
+
+    comment_where = "" if is_staff else " AND c.is_internal = 0"
+    comments = conn.execute(
+        "SELECT c.id, c.body, c.is_internal, c.created_at, c.edited_at, "
+        "u.id AS author_id, u.name AS author_name, u.role AS author_role, "
+        "u.avatar_color AS author_color "
+        "FROM comments c JOIN users u ON u.id = c.author_id "
+        f"WHERE c.ticket_id = ?{comment_where} ORDER BY c.created_at ASC, c.id ASC",
+        (ticket_id,),
+    ).fetchall()
+
+    events = []
+    if is_staff:
+        events = conn.execute(
+            "SELECT e.id, e.type, e.field, e.old_value, e.new_value, e.meta, e.created_at, "
+            "u.id AS actor_id, u.name AS actor_name, u.avatar_color AS actor_color "
+            "FROM ticket_events e LEFT JOIN users u ON u.id = e.actor_id "
+            "WHERE e.ticket_id = ? ORDER BY e.created_at ASC, e.id ASC",
+            (ticket_id,),
+        ).fetchall()
+
+    attachments = conn.execute(
+        "SELECT a.id, a.filename, a.content_type, a.size, a.created_at, a.ticket_id, "
+        "a.comment_id, u.id AS uploader_id, u.name AS uploader_name, "
+        "u.avatar_color AS uploader_color "
+        "FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by "
+        "WHERE a.ticket_id = ? ORDER BY a.created_at ASC, a.id ASC",
+        (ticket_id,),
+    ).fetchall()
+
+    summary = ticket_summary(
+        data,
+        tags=tags,
+        comments_count=len(comments),
+        attachments_count=len(attachments),
+        now=now,
+    )
+    summary["description"] = data["description"]
+    summary["comments"] = [comment_item(dict(c)) for c in comments]
+    summary["events"] = [event_item(dict(e)) for e in events]
+    summary["attachments"] = [attachment_item(dict(a)) for a in attachments]
+    return summary
+
+
+def _policy_for(conn: sqlite3.Connection, company_id: int, priority: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM sla_policies WHERE company_id = ? AND priority = ? AND is_active = 1",
+        (company_id, priority),
+    ).fetchone()
+
+
+def _sla_due(
+    conn: sqlite3.Connection, company_id: int, priority: str, created: datetime
+) -> tuple[str | None, str | None]:
+    policy = _policy_for(conn, company_id, priority)
+    if not policy:
+        return None, None
+    response_due = iso(created + timedelta(minutes=policy["first_response_minutes"]))
+    resolution_due = iso(created + timedelta(minutes=policy["resolution_minutes"]))
+    return response_due, resolution_due
+
+
+def _validate_category(
+    conn: sqlite3.Connection, company_id: int, category_id: int | None
+) -> None:
+    if category_id is None:
+        return
+    row = conn.execute(
+        "SELECT id FROM categories WHERE id = ? AND company_id = ? AND is_active = 1",
+        (category_id, company_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Categoría no válida")
+
+
+def _validate_assignee(
+    conn: sqlite3.Connection, company_id: int, assignee_id: int | None
+) -> None:
+    if assignee_id is None:
+        return
+    row = conn.execute(
+        "SELECT id FROM users WHERE id = ? AND company_id = ? "
+        "AND role IN ('admin', 'agent') AND is_active = 1",
+        (assignee_id, company_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="El responsable debe ser un agente activo")
+
+
+def pick_assignee(conn: sqlite3.Connection, company_id: int) -> int | None:
+    row = conn.execute(
+        "SELECT u.id, COUNT(t.id) AS load FROM users u "
+        "LEFT JOIN tickets t ON t.assignee_id = u.id AND t.company_id = u.company_id "
+        f"AND t.status IN ({','.join('?' * len(ACTIVE_STATUSES))}) "
+        "WHERE u.company_id = ? AND u.role IN ('admin', 'agent') AND u.is_active = 1 "
+        "GROUP BY u.id ORDER BY load ASC, u.id ASC LIMIT 1",
+        [*ACTIVE_STATUSES, company_id],
+    ).fetchone()
+    return row["id"] if row else None
+
+
+def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
+    now = utcnow()
+    now_s = iso(now)
+    company_id = actor["company_id"]
+    assignee_id = data.assignee_id
+    if assignee_id is not None and actor["role"] == "requester":
+        raise HTTPException(status_code=403, detail="No puedes asignar responsables")
+    _validate_category(conn, company_id, data.category_id)
+    _validate_assignee(conn, company_id, assignee_id)
+    if assignee_id is None and get_setting(conn, "auto_assign", company_id=company_id) == "1":
+        assignee_id = pick_assignee(conn, company_id)
+
+    response_due, resolution_due = _sla_due(conn, company_id, data.priority, now)
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
+            "source, category_id, requester_id, assignee_id, created_at, updated_at, "
+            "last_activity_at, response_due_at, resolution_due_at, tags_cache) "
+            "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
+            (
+                company_id,
+                "PENDING",
+                data.subject,
+                data.description,
+                data.priority,
+                data.source,
+                data.category_id,
+                actor["id"],
+                assignee_id,
+                now_s,
+                now_s,
+                now_s,
+                response_due,
+                resolution_due,
+            ),
+        )
+        ticket_id = cur.lastrowid
+        ref = f"TCK-{ticket_id:05d}"
+        conn.execute("UPDATE tickets SET ref = ? WHERE id = ?", (ref, ticket_id))
+        tags = set_tags(conn, ticket_id, data.tags)
+        add_event(
+            conn,
+            ticket_id,
+            actor["id"],
+            "created",
+            meta={"ref": ref, "subject": data.subject, "tags": tags},
+        )
+        notify_staff(
+            conn,
+            company_id,
+            ticket_id,
+            f"Nuevo ticket {ref}: {data.subject}",
+            actor_id=actor["id"],
+        )
+        enqueue_email(
+            conn,
+            actor["email"],
+            f"[{ref}] Hemos recibido tu solicitud",
+            f"Hola {actor['name']},\n\nHemos registrado tu ticket {ref}: "
+            f"{data.subject}.\nPuedes seguir su estado en el portal.\n\n— Equipo de soporte",
+            company_id=company_id,
+        )
+        if assignee_id:
+            assigned = conn.execute(
+                "SELECT name, email FROM users WHERE id = ?", (assignee_id,)
+            ).fetchone()
+            notify(
+                conn,
+                assignee_id,
+                ticket_id,
+                "assigned",
+                f"Se te ha asignado el ticket {ref}: {data.subject}",
+                actor_id=actor["id"],
+            )
+            enqueue_email(
+                conn,
+                assigned["email"],
+                f"[{ref}] Nuevo ticket asignado",
+                f"Hola {assigned['name']},\n\nSe te ha asignado el ticket {ref}: "
+                f"{data.subject}.\nPrioridad: {data.priority}.\n\n— TicketsFix",
+                company_id=company_id,
+            )
+
+    row = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
+    return get_ticket_detail(conn, row, actor)
+
+
+def update_ticket(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -> dict:
+    current = dict(row)
+    ticket_id = current["id"]
+    company_id = current["company_id"]
+    ref = current["ref"]
+    now = utcnow()
+    now_s = iso(now)
+    is_staff = actor["role"] in ("admin", "agent")
+    provided = data.model_fields_set
+
+    allowed_requester_fields = {"subject", "description", "status"}
+    if not is_staff:
+        forbidden = provided - allowed_requester_fields
+        if forbidden:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo el equipo de soporte puede cambiar esos campos",
+            )
+        if "status" in provided and data.status not in (None, "open"):
+            raise HTTPException(
+                status_code=403, detail="Solo puedes reabrir un ticket resuelto"
+            )
+        if current["status"] == "closed" and "subject" in provided:
+            raise HTTPException(status_code=403, detail="Un ticket cerrado no se puede editar")
+
+    _validate_category(
+        conn, company_id, data.category_id if "category_id" in provided else None
+    )
+    if "assignee_id" in provided:
+        _validate_assignee(conn, company_id, data.assignee_id)
+
+    new_status = data.status if "status" in provided else None
+    if new_status and new_status != current["status"]:
+        if new_status not in STATUS_TRANSITIONS.get(current["status"], set()):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Transición no permitida: {current['status']} → {new_status}",
+            )
+
+    updates: list[str] = []
+    params: list[object] = []
+    changes: list[tuple[str, object, object]] = []
+
+    def change(field: str, old: object, new: object) -> None:
+        if new == old:
+            return
+        updates.append(f"{field} = ?")
+        params.append(new)
+        changes.append((field, old, new))
+
+    if "subject" in provided:
+        change("subject", current["subject"], data.subject)
+    if "description" in provided:
+        change("description", current["description"], data.description)
+    if "source" in provided:
+        change("source", current["source"], data.source)
+    if "priority" in provided:
+        change("priority", current["priority"], data.priority)
+        if data.priority != current["priority"]:
+            created = current["created_at"]
+            from app.security import parse_iso
+
+            created_dt = parse_iso(created) or now
+            response_due, resolution_due = _sla_due(conn, company_id, data.priority, created_dt)
+            updates.extend(["response_due_at = ?", "resolution_due_at = ?"])
+            params.extend([response_due, resolution_due])
+    if "category_id" in provided:
+        change("category_id", current["category_id"], data.category_id)
+    if "assignee_id" in provided:
+        change("assignee_id", current["assignee_id"], data.assignee_id)
+    if "tags" in provided and data.tags is not None:
+        old_tags = _tag_names(conn, ticket_id)
+        new_tags = sorted({t.strip().lower()[:30].strip("-") for t in data.tags if t.strip()})
+        new_tags = [t for t in new_tags if t][:10]
+        set_tags(conn, ticket_id, new_tags)
+        for tag in sorted(set(new_tags) - set(old_tags)):
+            add_event(conn, ticket_id, actor["id"], "tag_added", field="tags", new_value=tag)
+        for tag in sorted(set(old_tags) - set(new_tags)):
+            add_event(conn, ticket_id, actor["id"], "tag_removed", field="tags", old_value=tag)
+
+    first_response = current["first_response_at"]
+    if new_status and new_status != current["status"]:
+        change("status", current["status"], new_status)
+        if new_status == "resolved":
+            updates.append("resolved_at = ?")
+            params.append(now_s)
+            if not first_response:
+                updates.append("first_response_at = ?")
+                params.append(now_s)
+                first_response = now_s
+        elif new_status == "closed":
+            updates.append("closed_at = ?")
+            params.append(now_s)
+            updates.append("resolved_at = COALESCE(resolved_at, ?)")
+            params.append(now_s)
+            if not first_response:
+                updates.append("first_response_at = ?")
+                params.append(now_s)
+                first_response = now_s
+        elif new_status in ACTIVE_STATUSES:
+            updates.extend(["resolved_at = NULL", "closed_at = NULL"])
+
+    if not updates:
+        return get_ticket_detail(conn, row, actor)
+
+    updates.extend(["updated_at = ?", "last_activity_at = ?"])
+    params.extend([now_s, now_s])
+    params.append(ticket_id)
+
+    with conn:
+        conn.execute(f"UPDATE tickets SET {', '.join(updates)} WHERE id = ?", params)
+        for field, old, new in changes:
+            if field == "status":
+                add_event(
+                    conn, ticket_id, actor["id"], "status_changed",
+                    field="status", old_value=old, new_value=new,
+                )
+            elif field == "priority":
+                add_event(
+                    conn, ticket_id, actor["id"], "priority_changed",
+                    field="priority", old_value=old, new_value=new,
+                )
+            elif field == "assignee_id":
+                old_name = (
+                    conn.execute("SELECT name FROM users WHERE id = ?", (old,)).fetchone()["name"]
+                    if old
+                    else None
+                )
+                new_name = (
+                    conn.execute("SELECT name FROM users WHERE id = ?", (new,)).fetchone()["name"]
+                    if new
+                    else None
+                )
+                add_event(
+                    conn, ticket_id, actor["id"], "assignee_changed",
+                    field="assignee_id", old_value=old_name, new_value=new_name,
+                )
+            elif field == "category_id":
+                old_name = (
+                    conn.execute("SELECT name FROM categories WHERE id = ?", (old,)).fetchone()["name"]
+                    if old
+                    else None
+                )
+                new_name = (
+                    conn.execute("SELECT name FROM categories WHERE id = ?", (new,)).fetchone()["name"]
+                    if new
+                    else None
+                )
+                add_event(
+                    conn, ticket_id, actor["id"], "category_changed",
+                    field="category_id", old_value=old_name, new_value=new_name,
+                )
+            else:
+                add_event(
+                    conn, ticket_id, actor["id"], "updated",
+                    field=field, old_value=old, new_value=new,
+                )
+
+        if "assignee_id" in provided and data.assignee_id and data.assignee_id != current["assignee_id"]:
+            assignee = conn.execute(
+                "SELECT name, email FROM users WHERE id = ?", (data.assignee_id,)
+            ).fetchone()
+            notify(
+                conn,
+                data.assignee_id,
+                ticket_id,
+                "assigned",
+                f"Se te ha asignado el ticket {ref}: {current['subject']}",
+                actor_id=actor["id"],
+            )
+            enqueue_email(
+                conn,
+                assignee["email"],
+                f"[{ref}] Ticket asignado",
+                f"Hola {assignee['name']},\n\nSe te ha asignado el ticket {ref}: "
+                f"{current['subject']}.\n\n— TicketsFix",
+                company_id=company_id,
+            )
+
+        if new_status and new_status != current["status"]:
+            requester = conn.execute(
+                "SELECT name, email FROM users WHERE id = ?", (current["requester_id"],)
+            ).fetchone()
+            notify(
+                conn,
+                current["requester_id"],
+                ticket_id,
+                "status_changed",
+                f"Tu ticket {ref} pasó a estado «{new_status}»",
+                actor_id=actor["id"],
+            )
+            enqueue_email(
+                conn,
+                requester["email"],
+                f"[{ref}] Actualización de estado: {new_status}",
+                f"Hola {requester['name']},\n\nEl ticket {ref} ({current['subject']}) "
+                f"ahora está en estado «{new_status}».\n\n— Equipo de soporte",
+                company_id=company_id,
+            )
+
+    fresh = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
+    return get_ticket_detail(conn, fresh, actor)
+
+
+def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -> dict:
+    current = dict(row)
+    ticket_id = current["id"]
+    company_id = current["company_id"]
+    ref = current["ref"]
+    is_staff = actor["role"] in ("admin", "agent")
+    if data.is_internal and not is_staff:
+        raise HTTPException(status_code=403, detail="Solo el equipo puede dejar notas internas")
+
+    now = utcnow()
+    now_s = iso(now)
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO comments (ticket_id, author_id, body, is_internal, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (ticket_id, actor["id"], data.body, 1 if data.is_internal else 0, now_s),
+        )
+        comment_id = cur.lastrowid
+        if is_staff and not data.is_internal and not current["first_response_at"]:
+            conn.execute(
+                "UPDATE tickets SET first_response_at = ? WHERE id = ?", (now_s, ticket_id)
+            )
+        conn.execute(
+            "UPDATE tickets SET updated_at = ?, last_activity_at = ? WHERE id = ?",
+            (now_s, now_s, ticket_id),
+        )
+        add_event(
+            conn,
+            ticket_id,
+            actor["id"],
+            "comment_added",
+            meta={"comment_id": comment_id, "internal": data.is_internal},
+        )
+
+        requester = conn.execute(
+            "SELECT id, name, email FROM users WHERE id = ?", (current["requester_id"],)
+        ).fetchone()
+        assignee = None
+        if current["assignee_id"]:
+            assignee = conn.execute(
+                "SELECT id, name, email FROM users WHERE id = ?", (current["assignee_id"],)
+            ).fetchone()
+
+        if is_staff:
+            if data.is_internal:
+                if assignee:
+                    notify(
+                        conn, assignee["id"], ticket_id, "internal_note",
+                        f"Nota interna en {ref}", actor_id=actor["id"],
+                    )
+            elif current["requester_id"] != actor["id"]:
+                notify(
+                    conn,
+                    current["requester_id"],
+                    ticket_id,
+                    "reply",
+                    f"Nueva respuesta en tu ticket {ref}",
+                    actor_id=actor["id"],
+                )
+                enqueue_email(
+                    conn,
+                    requester["email"],
+                    f"[{ref}] Nueva respuesta",
+                    f"Hola {requester['name']},\n\nHay una nueva respuesta en tu ticket "
+                    f"{ref} ({current['subject']}).\n\n— Equipo de soporte",
+                    company_id=company_id,
+                )
+        else:
+            targets = [assignee] if assignee else conn.execute(
+                "SELECT id, name, email FROM users WHERE company_id = ? "
+                "AND role IN ('admin', 'agent') AND is_active = 1",
+                (company_id,),
+            ).fetchall()
+            for target in targets:
+                notify(
+                    conn,
+                    target["id"],
+                    ticket_id,
+                    "requester_reply",
+                    f"{actor['name']} respondió en {ref}",
+                    actor_id=actor["id"],
+                )
+
+    fresh = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
+    return get_ticket_detail(conn, fresh, actor)
+
+
+def register_attachment(
+    conn: sqlite3.Connection,
+    actor: dict,
+    row: sqlite3.Row,
+    *,
+    filename: str,
+    stored_name: str,
+    content_type: str,
+    size: int,
+    comment_id: int | None = None,
+) -> dict:
+    ticket_id = row["id"]
+    now_s = now_iso()
+    with conn:
+        conn.execute(
+            "INSERT INTO attachments (ticket_id, comment_id, filename, stored_name, "
+            "content_type, size, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (ticket_id, comment_id, filename, stored_name, content_type, size, actor["id"], now_s),
+        )
+        conn.execute(
+            "UPDATE tickets SET updated_at = ?, last_activity_at = ? WHERE id = ?",
+            (now_s, now_s, ticket_id),
+        )
+        add_event(
+            conn,
+            ticket_id,
+            actor["id"],
+            "attachment_added",
+            meta={"filename": filename, "size": size},
+        )
+    fresh = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
+    return get_ticket_detail(conn, fresh, actor)
+
+
+def bulk_update(conn: sqlite3.Connection, actor: dict, payload) -> dict:
+    if actor["role"] not in ("admin", "agent"):
+        raise HTTPException(status_code=403, detail="Necesitas permisos de agente")
+    updated = 0
+    errors: list[str] = []
+    for ticket_id in payload.ids:
+        try:
+            row = conn.execute(
+                TICKET_SELECT + " WHERE t.id = ? AND t.company_id = ?",
+                (ticket_id, actor["company_id"]),
+            ).fetchone()
+            if not row:
+                errors.append(f"Ticket {ticket_id} no encontrado")
+                continue
+            from app.models import TicketUpdateIn
+
+            if payload.action == "assign_me":
+                data = TicketUpdateIn(assignee_id=actor["id"])
+            elif payload.action == "unassign":
+                data = TicketUpdateIn(assignee_id=None)
+            elif payload.action == "status":
+                if payload.value not in ALL_STATUSES:
+                    raise HTTPException(status_code=400, detail="Estado no válido")
+                data = TicketUpdateIn(status=payload.value)
+            elif payload.action == "priority":
+                if payload.value not in PRIORITIES:
+                    raise HTTPException(status_code=400, detail="Prioridad no válida")
+                data = TicketUpdateIn(priority=payload.value)
+            else:
+                raise HTTPException(status_code=400, detail="Acción no válida")
+            update_ticket(conn, actor, row, data)
+            updated += 1
+        except HTTPException as exc:
+            errors.append(f"{ticket_id}: {exc.detail}")
+    return {"updated": updated, "errors": errors}

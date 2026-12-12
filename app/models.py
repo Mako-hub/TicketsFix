@@ -1,0 +1,274 @@
+"""Request/response models for the TicketsFix API."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+Role = Literal["admin", "agent", "requester"]
+Status = Literal["open", "in_progress", "waiting", "resolved", "closed"]
+Priority = Literal["low", "normal", "high", "urgent"]
+Source = Literal["web", "email", "phone", "chat"]
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _clean_email(value: str) -> str:
+    value = value.strip().lower()
+    if not EMAIL_RE.match(value):
+        raise ValueError("Introduce un email válido")
+    return value
+
+
+def _clean_tags(tags: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in tags:
+        tag = re.sub(r"\s+", "-", raw.strip().lower())[:30].strip("-")
+        if not tag or tag in seen:
+            continue
+        seen.add(tag)
+        cleaned.append(tag)
+    if len(cleaned) > 10:
+        raise ValueError("Máximo 10 etiquetas por ticket")
+    return cleaned
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+    _email = field_validator("email")(_clean_email)
+
+
+class RegisterIn(BaseModel):
+    company_name: str = Field(min_length=2, max_length=80)
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=200)
+
+    _email = field_validator("email")(_clean_email)
+
+    @field_validator("name", "company_name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Este campo necesita al menos 2 caracteres")
+        return value
+
+
+class ResendIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+    _email = field_validator("email")(_clean_email)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+    _email = field_validator("email")(_clean_email)
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class ProfileUpdateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    title: str | None = Field(default=None, max_length=100)
+
+
+class TicketCreateIn(BaseModel):
+    subject: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=1, max_length=20000)
+    priority: Priority = "normal"
+    category_id: int | None = None
+    assignee_id: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    source: Source = "web"
+
+    _tags = field_validator("tags")(_clean_tags)
+
+    @field_validator("subject", "description")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Este campo no puede estar vacío")
+        return value
+
+
+class TicketUpdateIn(BaseModel):
+    subject: str | None = Field(default=None, min_length=3, max_length=200)
+    description: str | None = Field(default=None, min_length=1, max_length=20000)
+    status: Status | None = None
+    priority: Priority | None = None
+    category_id: int | None = None
+    assignee_id: int | None = None
+    tags: list[str] | None = None
+    source: Source | None = None
+
+    @field_validator("subject", "description")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Este campo no puede estar vacío")
+        return value
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _clean_tags(value)
+
+
+class CommentCreateIn(BaseModel):
+    body: str = Field(min_length=1, max_length=10000)
+    is_internal: bool = False
+
+    @field_validator("body")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("El comentario no puede estar vacío")
+        return value
+
+
+class UserCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=200)
+    role: Role = "requester"
+    title: str | None = Field(default=None, max_length=100)
+    avatar_color: str | None = None
+
+    _email = field_validator("email")(_clean_email)
+
+    @field_validator("avatar_color")
+    @classmethod
+    def _color(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not HEX_COLOR_RE.match(value):
+            raise ValueError("El color debe tener formato #RRGGBB")
+        return value.lower()
+
+
+class UserUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+    password: str | None = Field(default=None, min_length=8, max_length=200)
+    role: Role | None = None
+    title: str | None = Field(default=None, max_length=100)
+    avatar_color: str | None = None
+    is_active: bool | None = None
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_email(value)
+
+    @field_validator("avatar_color")
+    @classmethod
+    def _color(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not HEX_COLOR_RE.match(value):
+            raise ValueError("El color debe tener formato #RRGGBB")
+        return value.lower()
+
+
+class CategoryIn(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    description: str | None = Field(default=None, max_length=300)
+    color: str = Field(default="#64748b")
+    sort_order: int = Field(default=0, ge=0, le=999)
+    is_active: bool = True
+
+    @field_validator("color")
+    @classmethod
+    def _color(cls, value: str) -> str:
+        if not HEX_COLOR_RE.match(value):
+            raise ValueError("El color debe tener formato #RRGGBB")
+        return value.lower()
+
+
+class SlaPolicyIn(BaseModel):
+    first_response_minutes: int = Field(ge=5, le=100_000)
+    resolution_minutes: int = Field(ge=5, le=100_000)
+    is_active: bool = True
+
+    @field_validator("resolution_minutes")
+    @classmethod
+    def _resolution_after_response(cls, value: int, info) -> int:
+        first = info.data.get("first_response_minutes")
+        if first is not None and value < first:
+            raise ValueError("La resolución no puede ser más rápida que la primera respuesta")
+        return value
+
+
+class SettingsIn(BaseModel):
+    site_name: str = Field(min_length=1, max_length=60)
+    support_email: str = Field(min_length=3, max_length=254)
+    auto_assign: bool = False
+
+    _email = field_validator("support_email")(_clean_email)
+
+
+class NotificationsReadIn(BaseModel):
+    all: bool = False
+    ids: list[int] = Field(default_factory=list)
+
+
+class TicketBulkIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+    action: Literal["assign_me", "unassign", "status", "priority"]
+    value: str | None = None
+
+
+# ---- Plataforma (superadmin) ------------------------------------------------
+
+
+class CompanyCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    admin_name: str = Field(min_length=2, max_length=80)
+    admin_email: str = Field(min_length=3, max_length=254)
+    admin_password: str | None = Field(default=None, min_length=8, max_length=200)
+
+    _admin_email = field_validator("admin_email")(_clean_email)
+
+    @field_validator("name", "admin_name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Este campo necesita al menos 2 caracteres")
+        return value
+
+
+class CompanyUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    is_active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("El nombre necesita al menos 2 caracteres")
+        return value
