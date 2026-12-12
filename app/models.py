@@ -61,6 +61,22 @@ class RegisterIn(BaseModel):
         return value
 
 
+class JoinCompanyIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=200)
+
+    _email = field_validator("email")(_clean_email)
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Este campo necesita al menos 2 caracteres")
+        return value
+
+
 class ResendIn(BaseModel):
     email: str = Field(min_length=3, max_length=254)
 
@@ -150,7 +166,7 @@ class CommentCreateIn(BaseModel):
 class UserCreateIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=8, max_length=200)
+    password: str | None = Field(default=None, min_length=8, max_length=200)
     role: Role = "requester"
     title: str | None = Field(default=None, max_length=100)
     avatar_color: str | None = None
@@ -224,6 +240,8 @@ class SettingsIn(BaseModel):
     site_name: str = Field(min_length=1, max_length=60)
     support_email: str = Field(min_length=3, max_length=254)
     auto_assign: bool = False
+    email_notifications: bool | None = None
+    allow_client_signup: bool | None = None
 
     _email = field_validator("support_email")(_clean_email)
 

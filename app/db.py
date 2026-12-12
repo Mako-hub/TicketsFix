@@ -145,6 +145,62 @@ def _rebuild_sla_policies(conn: sqlite3.Connection, company_id: int) -> None:
     conn.execute("ALTER TABLE sla_policies_new RENAME TO sla_policies")
 
 
+def _rebuild_tickets(conn: sqlite3.Connection, company_id: int) -> None:
+    """Reconstruye tickets para cambiar UNIQUE(ref) -> UNIQUE(company_id, ref)."""
+    cols = _columns(conn, "tickets")
+    has_cid = "company_id" in cols
+    conn.execute("DROP TABLE IF EXISTS tickets_new")
+    conn.execute(
+        "CREATE TABLE tickets_new ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " company_id INTEGER NOT NULL REFERENCES companies(id),"
+        " ref TEXT NOT NULL,"
+        " subject TEXT NOT NULL,"
+        " description TEXT NOT NULL,"
+        " status TEXT NOT NULL DEFAULT 'open'"
+        "   CHECK (status IN ('open', 'in_progress', 'waiting', 'resolved', 'closed')),"
+        " priority TEXT NOT NULL DEFAULT 'normal'"
+        "   CHECK (priority IN ('low', 'normal', 'high', 'urgent')),"
+        " source TEXT NOT NULL DEFAULT 'web'"
+        "   CHECK (source IN ('web', 'email', 'phone', 'chat')),"
+        " category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,"
+        " requester_id INTEGER NOT NULL REFERENCES users(id),"
+        " assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+        " created_at TEXT NOT NULL,"
+        " updated_at TEXT NOT NULL,"
+        " last_activity_at TEXT NOT NULL,"
+        " first_response_at TEXT,"
+        " resolved_at TEXT,"
+        " closed_at TEXT,"
+        " response_due_at TEXT,"
+        " resolution_due_at TEXT,"
+        " tags_cache TEXT NOT NULL DEFAULT '[]',"
+        " UNIQUE (company_id, ref))"
+    )
+    select_cid = "company_id" if has_cid else "?"
+    params = () if has_cid else (company_id,)
+    conn.execute(
+        "INSERT INTO tickets_new ("
+        " id, company_id, ref, subject, description, status, priority, source,"
+        " category_id, requester_id, assignee_id, created_at, updated_at, last_activity_at,"
+        " first_response_at, resolved_at, closed_at, response_due_at, resolution_due_at, tags_cache"
+        ") SELECT "
+        f" id, {select_cid}, ref, subject, description, status, priority, source,"
+        " category_id, requester_id, assignee_id, created_at, updated_at, last_activity_at,"
+        " first_response_at, resolved_at, closed_at, response_due_at, resolution_due_at, tags_cache"
+        " FROM tickets",
+        params,
+    )
+    conn.execute("DROP TABLE tickets")
+    conn.execute("ALTER TABLE tickets_new RENAME TO tickets")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_priority ON tickets(priority)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_assignee ON tickets(assignee_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_requester ON tickets(requester_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_activity ON tickets(last_activity_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_category ON tickets(category_id)")
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Migra bases de datos antiguas a multiempresa sin perder datos (idempotente)."""
     from app.services import tenants
@@ -157,8 +213,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
             " name TEXT NOT NULL,"
             " slug TEXT NOT NULL UNIQUE,"
             " is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),"
+            " ticket_seq INTEGER NOT NULL DEFAULT 0,"
             " created_at TEXT NOT NULL)"
         )
+        _add_column(conn, "companies", "ticket_seq", "INTEGER NOT NULL DEFAULT 0")
         company_id = _default_company(conn)
 
         # ---- users --------------------------------------------------------
@@ -183,13 +241,28 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 )
 
         # ---- tickets y outbox --------------------------------------------
-        tickets_added = _add_column(conn, "tickets", "company_id", "INTEGER NOT NULL DEFAULT 1")
-        if tickets_added:
-            conn.execute("UPDATE tickets SET company_id = ?", (company_id,))
+        tickets_sql = _table_sql(conn, "tickets")
+        if (
+            "UNIQUE (company_id, ref)" not in tickets_sql
+            and "UNIQUE(company_id, ref)" not in tickets_sql
+        ):
+            _rebuild_tickets(conn, company_id)
 
         outbox_added = _add_column(conn, "email_outbox", "company_id", "INTEGER")
         if outbox_added:
             conn.execute("UPDATE email_outbox SET company_id = ?", (company_id,))
+
+        # Sincronizar ticket_seq de cada empresa con sus tickets existentes.
+        for crow in conn.execute("SELECT id, ticket_seq FROM companies").fetchall():
+            cid = crow["id"]
+            max_row = conn.execute(
+                "SELECT MAX(CAST(SUBSTR(ref, 5) AS INTEGER)) AS max_n, COUNT(*) AS cnt "
+                "FROM tickets WHERE company_id = ?",
+                (cid,),
+            ).fetchone()
+            target = max(int(crow["ticket_seq"] or 0), int(max_row["max_n"] or 0), int(max_row["cnt"] or 0))
+            if target != int(crow["ticket_seq"] or 0):
+                conn.execute("UPDATE companies SET ticket_seq = ? WHERE id = ?", (target, cid))
 
         # ---- categories y sla_policies (UNIQUE compuesto por empresa) -----
         cat_sql = _table_sql(conn, "categories")
@@ -261,7 +334,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sla_company ON sla_policies(company_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_outbox_company ON email_outbox(company_id)")
 
-        conn.execute("PRAGMA user_version = 3")
+        conn.execute("PRAGMA user_version = 4")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")

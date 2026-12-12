@@ -138,9 +138,39 @@ export async function renderSettings(route) {
                 </div>
                 <button type="button" class="switch" id="set-auto" role="switch" aria-checked="${settings.auto_assign}"></button>
               </div>
+              <div class="switch-row">
+                <div class="text">
+                  <strong>${t("set_email_notif_title")}</strong>
+                  <small>${t("set_email_notif_sub")}</small>
+                </div>
+                <button type="button" class="switch" id="set-email-notif" role="switch" aria-checked="${settings.email_notifications !== false}"></button>
+              </div>
+              <div class="switch-row">
+                <div class="text">
+                  <strong>${t("set_client_signup_title")}</strong>
+                  <small>${t("set_client_signup_sub")}</small>
+                </div>
+                <button type="button" class="switch" id="set-client-signup" role="switch" aria-checked="${settings.allow_client_signup !== false}"></button>
+              </div>
+              ${settings.company_slug ? ui.html`
+                <div class="field">
+                  <label for="portal-link">${t("set_portal_link_label")}</label>
+                  <div class="row" style="gap:8px">
+                    <input class="input" id="portal-link" value="${window.location.origin}/#/join/${settings.company_slug}" readonly>
+                    <button type="button" class="btn" id="copy-portal-link">${ui.icon("copy")} ${t("set_portal_copy")}</button>
+                  </div>
+                </div>` : ""}
               <div class="auth-error" id="general-error" role="alert">${ui.icon("alert")}<span></span></div>
               <div><button class="btn btn-primary" type="submit">${ui.icon("check")} ${t("common_save_changes")}</button></div>
             </form>
+            <div class="divider"></div>
+            <div class="switch-row" style="border-top:0;padding-top:4px">
+              <div class="text">
+                <strong>${t("set_export_title")}</strong>
+                <small>${t("set_export_sub")}</small>
+              </div>
+              <a class="btn" href="/api/admin/export" download>${ui.icon("download")} ${t("set_export_btn")}</a>
+            </div>
           </div>
         </section>
 
@@ -294,8 +324,19 @@ export async function renderSettings(route) {
       });
 
       const autoSwitch = view.querySelector("#set-auto");
-      autoSwitch?.addEventListener("click", () => {
-        autoSwitch.setAttribute("aria-checked", autoSwitch.getAttribute("aria-checked") === "true" ? "false" : "true");
+      const emailNotifSwitch = view.querySelector("#set-email-notif");
+      const clientSignupSwitch = view.querySelector("#set-client-signup");
+      [autoSwitch, emailNotifSwitch, clientSignupSwitch].forEach((sw) => {
+        sw?.addEventListener("click", () => {
+          sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+        });
+      });
+
+      view.querySelector("#copy-portal-link")?.addEventListener("click", async () => {
+        const input = view.querySelector("#portal-link");
+        if (input && (await ui.copyText(input.value))) {
+          ui.toast(t("set_portal_copied"), "info");
+        }
       });
 
       view.querySelector("#general-form")?.addEventListener("submit", async (event) => {
@@ -307,6 +348,8 @@ export async function renderSettings(route) {
             site_name: view.querySelector("#set-site").value.trim(),
             support_email: view.querySelector("#set-email").value.trim(),
             auto_assign: autoSwitch.getAttribute("aria-checked") === "true",
+            email_notifications: emailNotifSwitch?.getAttribute("aria-checked") === "true",
+            allow_client_signup: clientSignupSwitch?.getAttribute("aria-checked") === "true",
           });
           ui.toast(t("set_saved"));
           if (data.settings) window.dispatchEvent(new CustomEvent("tf:settings", { detail: data.settings }));

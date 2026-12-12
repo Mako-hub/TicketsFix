@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 
 from app import config, i18n, security
 from app.deps import AdminUser, CurrentUser, Db, StaffUser
@@ -99,6 +102,9 @@ def create_user(payload: UserCreateIn, request: Request, admin: AdminUser, db: D
         % len(AVATAR_PALETTE)
     ]
     name = payload.name.strip()
+    invited_by_link = not bool(payload.password)
+    raw_password = payload.password if payload.password else security.new_token()
+    invite_token: str | None = None
     with db:
         cur = db.execute(
             "INSERT INTO users (company_id, email, name, password_hash, role, title, "
@@ -108,24 +114,52 @@ def create_user(payload: UserCreateIn, request: Request, admin: AdminUser, db: D
                 company_id,
                 payload.email,
                 name,
-                security.hash_password(payload.password),
+                security.hash_password(raw_password),
                 payload.role,
                 (payload.title or "").strip() or None,
                 color,
                 security.now_iso(),
             ),
         )
+        new_user_id = int(cur.lastrowid)
+        if invited_by_link:
+            invite_token = security.new_token()
+            expires = security.utcnow() + timedelta(hours=48)
+            db.execute(
+                "INSERT INTO password_resets (token_hash, user_id, email, created_at, expires_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    security.token_hash(invite_token),
+                    new_user_id,
+                    payload.email,
+                    security.now_iso(),
+                    security.iso(expires),
+                ),
+            )
     role_map = i18n.ROLE_LABELS.get(lang, ROLE_LABELS)
-    mailer.send_invitation(
-        payload.email,
-        name,
-        admin["company_name"] or config.APP_NAME,
-        role_map.get(payload.role, payload.role),
-        company_id=company_id,
-        lang=lang,
-    )
-    row = db.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
-    return {"user": _serialize_user(row)}
+    role_label = role_map.get(payload.role, payload.role)
+    company_name = admin["company_name"] or config.APP_NAME
+    if invited_by_link and invite_token:
+        mailer.send_invitation_link(
+            payload.email,
+            name,
+            company_name,
+            role_label,
+            invite_token,
+            company_id=company_id,
+            lang=lang,
+        )
+    else:
+        mailer.send_invitation(
+            payload.email,
+            name,
+            company_name,
+            role_label,
+            company_id=company_id,
+            lang=lang,
+        )
+    row = db.execute("SELECT * FROM users WHERE id = ?", (new_user_id,)).fetchone()
+    return {"user": _serialize_user(row), "invited_by_link": invited_by_link}
 
 
 @router.patch("/users/{user_id}")
@@ -372,6 +406,13 @@ def get_settings(admin: AdminUser, db: Db) -> dict:
             db, "support_email", config.SUPPORT_EMAIL, company_id=company_id
         ),
         "auto_assign": get_setting(db, "auto_assign", "0", company_id=company_id) == "1",
+        "email_notifications": get_setting(
+            db, "email_notifications", "1", company_id=company_id
+        ) == "1",
+        "allow_client_signup": get_setting(
+            db, "allow_client_signup", "1", company_id=company_id
+        ) == "1",
+        "company_slug": admin.get("company_slug"),
     }
 
 
@@ -379,6 +420,7 @@ def get_settings(admin: AdminUser, db: Db) -> dict:
 def update_settings(payload: SettingsIn, admin: AdminUser, db: Db) -> dict:
     company_id = admin["company_id"]
     site_name = payload.site_name.strip()
+    provided = payload.model_fields_set
     with db:
         db.execute(
             "INSERT INTO settings (company_id, key, value) VALUES (?, 'site_name', ?) "
@@ -395,12 +437,111 @@ def update_settings(payload: SettingsIn, admin: AdminUser, db: Db) -> dict:
             "ON CONFLICT(company_id, key) DO UPDATE SET value = excluded.value",
             (company_id, "1" if payload.auto_assign else "0"),
         )
+        if "email_notifications" in provided and payload.email_notifications is not None:
+            db.execute(
+                "INSERT INTO settings (company_id, key, value) VALUES (?, 'email_notifications', ?) "
+                "ON CONFLICT(company_id, key) DO UPDATE SET value = excluded.value",
+                (company_id, "1" if payload.email_notifications else "0"),
+            )
+        if "allow_client_signup" in provided and payload.allow_client_signup is not None:
+            db.execute(
+                "INSERT INTO settings (company_id, key, value) VALUES (?, 'allow_client_signup', ?) "
+                "ON CONFLICT(company_id, key) DO UPDATE SET value = excluded.value",
+                (company_id, "1" if payload.allow_client_signup else "0"),
+            )
         db.execute(
             "UPDATE companies SET name = ? WHERE id = ?",
             (site_name, company_id),
         )
     admin["company_name"] = site_name
     return {"settings": get_settings(admin, db)}
+
+
+@router.get("/admin/export")
+def export_company_data(admin: AdminUser, db: Db) -> Response:
+    """Exporta todos los datos de la empresa en JSON (portabilidad LPD/RGPD)."""
+    cid = admin["company_id"]
+    company = dict(
+        db.execute(
+            "SELECT id, name, slug, is_active, created_at FROM companies WHERE id = ?", (cid,)
+        ).fetchone()
+    )
+    users = [
+        dict(r)
+        for r in db.execute(
+            "SELECT id, email, name, role, title, is_active, email_verified, created_at, last_login_at "
+            "FROM users WHERE company_id = ? ORDER BY id",
+            (cid,),
+        ).fetchall()
+    ]
+    categories = [
+        dict(r)
+        for r in db.execute(
+            "SELECT id, name, description, color, sort_order, is_active, created_at "
+            "FROM categories WHERE company_id = ? ORDER BY sort_order, id",
+            (cid,),
+        ).fetchall()
+    ]
+    sla_policies = [
+        dict(r)
+        for r in db.execute(
+            "SELECT priority, name, first_response_minutes, resolution_minutes, is_active, updated_at "
+            "FROM sla_policies WHERE company_id = ? ORDER BY id",
+            (cid,),
+        ).fetchall()
+    ]
+    tickets = [
+        dict(r)
+        for r in db.execute(
+            "SELECT * FROM tickets WHERE company_id = ? ORDER BY id", (cid,)
+        ).fetchall()
+    ]
+    comments = [
+        dict(r)
+        for r in db.execute(
+            "SELECT c.* FROM comments c JOIN tickets t ON t.id = c.ticket_id "
+            "WHERE t.company_id = ? ORDER BY c.id",
+            (cid,),
+        ).fetchall()
+    ]
+    attachments = [
+        dict(r)
+        for r in db.execute(
+            "SELECT a.id, a.ticket_id, a.comment_id, a.filename, a.content_type, a.size, "
+            "a.uploaded_by, a.created_at FROM attachments a "
+            "JOIN tickets t ON t.id = a.ticket_id WHERE t.company_id = ? ORDER BY a.id",
+            (cid,),
+        ).fetchall()
+    ]
+    events = [
+        dict(r)
+        for r in db.execute(
+            "SELECT e.* FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id "
+            "WHERE t.company_id = ? ORDER BY e.id",
+            (cid,),
+        ).fetchall()
+    ]
+    payload = {
+        "exported_at": security.now_iso(),
+        "company": company,
+        "settings": get_settings(admin, db),
+        "users": users,
+        "categories": categories,
+        "sla_policies": sla_policies,
+        "tickets": tickets,
+        "comments": comments,
+        "attachments": attachments,
+        "events": events,
+    }
+    slug = company.get("slug") or "empresa"
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="ticketsfix-{slug}-export.json"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/admin/outbox")

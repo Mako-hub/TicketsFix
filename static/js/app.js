@@ -5,6 +5,7 @@ import { state, loadMeta, loadNotifications, isStaff, isAdmin, isSuperAdmin } fr
 import { renderLogin } from "./views/login.js";
 import { renderRegister } from "./views/register.js";
 import { renderForgot, renderReset } from "./views/reset.js";
+import { renderJoin } from "./views/join.js";
 import { renderPrivacy, renderPublicPrivacy } from "./views/privacy.js";
 import { renderDashboard } from "./views/dashboard.js";
 import { renderTickets } from "./views/tickets.js";
@@ -441,7 +442,7 @@ function startSession(me) {
   mountShell();
   if (
     !window.location.hash ||
-    ["#/login", "#/register", "#/forgot"].some((p) => window.location.hash.startsWith(p)) ||
+    ["#/login", "#/register", "#/forgot", "#/join"].some((p) => window.location.hash.startsWith(p)) ||
     window.location.hash.startsWith("#/reset")
   ) {
     window.location.hash = "#/dashboard";
@@ -526,6 +527,27 @@ function showReset() {
   });
 }
 
+function showJoin() {
+  authView = "join";
+  stopPolling();
+  state.user = null;
+  state.company = null;
+  state.meta = null;
+  setCsrf("");
+  app.className = "";
+  const hash = window.location.hash.replace(/^#\/?/, "").split("?")[0];
+  const slug = hash.split("/")[1] || "";
+  document.title = `${state.config?.site_name || "TicketsFix"} · ${t("join_page_title")}`;
+  renderJoin(app, {
+    config: state.config,
+    slug,
+    onBack() {
+      window.location.hash = "#/login";
+      showLogin();
+    },
+  });
+}
+
 function showPrivacy() {
   authView = "privacy";
   stopPolling();
@@ -548,6 +570,7 @@ function showAuthByHash() {
   if (window.location.hash.startsWith("#/register")) showRegister();
   else if (window.location.hash.startsWith("#/forgot")) showForgot();
   else if (window.location.hash.startsWith("#/reset")) showReset();
+  else if (window.location.hash.startsWith("#/join/")) showJoin();
   else if (window.location.hash.startsWith("#/privacy")) showPrivacy();
   else showLogin();
 }
@@ -612,6 +635,8 @@ window.addEventListener("tf:lang", () => {
     showForgot();
   } else if (authView === "reset") {
     showReset();
+  } else if (authView === "join") {
+    showJoin();
   } else if (authView === "privacy") {
     showPrivacy();
   } else {

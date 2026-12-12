@@ -45,13 +45,8 @@ def _mark_sent(outbox_id: int) -> None:
         conn.close()
 
 
-def send_email(
-    to_email: str, subject: str, body: str, *, company_id: int | None = None
-) -> bool:
-    """Envía un correo de texto. Devuelve True si el servidor SMTP lo aceptó."""
-    outbox_id = _log_outbox(to_email, subject, body, company_id=company_id)
+def _deliver_smtp(to_email: str, subject: str, body: str) -> bool:
     if not smtp_configured():
-        print(f"[mail] SMTP sin configurar; mensaje guardado en outbox #{outbox_id}")
         return False
 
     message = EmailMessage()
@@ -83,6 +78,40 @@ def send_email(
                 pass
     except Exception as error:  # noqa: BLE001 - un fallo de correo no debe romper el alta
         print(f"[mail] no se pudo enviar a {to_email}: {error}")
+        return False
+    return True
+
+
+def deliver_outbox(outbox_id: int) -> bool:
+    """Envía por SMTP un correo previamente registrado en email_outbox (para BackgroundTasks)."""
+    if not outbox_id or not smtp_configured():
+        return False
+    conn = connect()
+    try:
+        row = conn.execute(
+            "SELECT id, to_email, subject, body, status FROM email_outbox WHERE id = ?",
+            (outbox_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or row["status"] == "sent":
+        return False
+    if _deliver_smtp(row["to_email"], row["subject"], row["body"]):
+        _mark_sent(outbox_id)
+        return True
+    return False
+
+
+def send_email(
+    to_email: str, subject: str, body: str, *, company_id: int | None = None
+) -> bool:
+    """Envía un correo de texto. Devuelve True si el servidor SMTP lo aceptó."""
+    outbox_id = _log_outbox(to_email, subject, body, company_id=company_id)
+    if not smtp_configured():
+        print(f"[mail] SMTP sin configurar; mensaje guardado en outbox #{outbox_id}")
+        return False
+
+    if not _deliver_smtp(to_email, subject, body):
         return False
 
     _mark_sent(outbox_id)
@@ -141,6 +170,35 @@ def send_invitation(
     return send_email(
         to_email,
         i18n.tr(code, "invite_subject", company=company_name, app=config.APP_NAME),
+        body,
+        company_id=company_id,
+    )
+
+
+def send_invitation_link(
+    to_email: str,
+    name: str,
+    company_name: str,
+    role_label: str,
+    token: str,
+    *,
+    company_id: int | None = None,
+    lang: str = "es",
+) -> bool:
+    code = i18n.pick_lang(explicit=lang)
+    link = f"{config.PUBLIC_URL}/#/reset?token={token}"
+    body = i18n.tr(
+        code,
+        "invite_link_body",
+        name=name,
+        company=company_name,
+        app=config.APP_NAME,
+        role=role_label,
+        link=link,
+    )
+    return send_email(
+        to_email,
+        i18n.tr(code, "invite_link_subject", company=company_name, app=config.APP_NAME),
         body,
         company_id=company_id,
     )

@@ -87,11 +87,12 @@ def enqueue_email(
     body: str,
     *,
     company_id: int | None = None,
-) -> None:
+) -> int | None:
     if not to_email:
-        return
-    conn.execute(
+        return None
+    cur = conn.execute(
         "INSERT INTO email_outbox (company_id, to_email, subject, body, status, created_at) "
         "VALUES (?, ?, ?, ?, 'queued', ?)",
         (company_id, to_email, subject, body, now_iso()),
     )
+    return int(cur.lastrowid)

@@ -68,6 +68,8 @@ def seed_defaults(
         "site_name": name,
         "support_email": support_email or config.SUPPORT_EMAIL,
         "auto_assign": "0",
+        "email_notifications": "1",
+        "allow_client_signup": "1",
     }
     for key, value in settings.items():
         conn.execute(
@@ -112,6 +114,18 @@ def company_json(row: sqlite3.Row | dict | None) -> dict | None:
         "slug": data.get("slug"),
         "is_active": bool(data.get("is_active", 1)),
     }
+
+
+def next_ticket_ref(conn: sqlite3.Connection, company_id: int) -> str:
+    """Genera la siguiente referencia TCK-00001 independiente para esta empresa."""
+    conn.execute(
+        "UPDATE companies SET ticket_seq = ticket_seq + 1 WHERE id = ?",
+        (company_id,),
+    )
+    seq = int(
+        conn.execute("SELECT ticket_seq FROM companies WHERE id = ?", (company_id,)).fetchone()[0]
+    )
+    return f"TCK-{seq:05d}"
 
 
 def first_company_id(conn: sqlite3.Connection) -> int:

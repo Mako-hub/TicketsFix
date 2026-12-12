@@ -397,6 +397,7 @@ def seed_demo() -> None:
                 response_due = created + timedelta(minutes=first_min)
                 resolution_due = created + timedelta(minutes=resolution_min)
 
+                ref = tenants.next_ticket_ref(conn, company_id)
                 cur = conn.execute(
                     "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
                     "source, category_id, requester_id, assignee_id, created_at, "
@@ -404,7 +405,7 @@ def seed_demo() -> None:
                     "tags_cache) VALUES (?, ?, ?, ?, ?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
                     (
                         company_id,
-                        "PENDING",
+                        ref,
                         spec["subject"],
                         spec["description"],
                         spec["status"],
@@ -420,8 +421,6 @@ def seed_demo() -> None:
                     ),
                 )
                 ticket_id = cur.lastrowid
-                ref = f"TCK-{ticket_id:05d}"
-                conn.execute("UPDATE tickets SET ref = ? WHERE id = ?", (ref, ticket_id))
 
                 tags = []
                 for raw in spec["tags"]:

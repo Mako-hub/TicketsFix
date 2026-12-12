@@ -14,6 +14,7 @@ from app import config, i18n, security
 from app.deps import CurrentUser, Db, client_ip, public_company, public_user
 from app.models import (
     ForgotPasswordIn,
+    JoinCompanyIn,
     LoginIn,
     PasswordChangeIn,
     ProfileUpdateIn,
@@ -22,14 +23,28 @@ from app.models import (
     ResetPasswordIn,
 )
 from app.services import mailer, tenants
+from app.services.tickets import get_setting
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 # Simple in-process brute-force protection. Good enough for a single node.
 _ATTEMPTS: dict[str, list[float]] = {}
 _ATTEMPT_LOCK = threading.Lock()
+_LAST_CLEANUP: float = 0.0
 WINDOW_SECONDS = 10 * 60
 MAX_ATTEMPTS = 8
+
+
+def _maybe_cleanup(conn) -> None:
+    global _LAST_CLEANUP
+    now = time.time()
+    if now - _LAST_CLEANUP < 3600:
+        return
+    _LAST_CLEANUP = now
+    try:
+        security.cleanup_sessions(conn)
+    except Exception:  # noqa: BLE001 - best-effort housekeeping
+        pass
 
 
 def _is_blocked(key: str) -> bool:
@@ -196,6 +211,77 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
     }
 
 
+@router.post("/join/{slug}", status_code=201)
+def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) -> dict:
+    lang = i18n.request_lang(request)
+    key = f"join|{client_ip(request)}"
+    if _is_blocked(key):
+        raise HTTPException(status_code=429, detail=i18n.tr(lang, "err_rate_limit"))
+
+    company = db.execute(
+        "SELECT id, name, slug, is_active FROM companies WHERE slug = ?",
+        (slug.strip().lower(),),
+    ).fetchone()
+    if company is None or not company["is_active"]:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+
+    company_id = int(company["id"])
+    if get_setting(db, "allow_client_signup", "1", company_id=company_id) != "1":
+        raise HTTPException(status_code=403, detail=i18n.tr(lang, "err_join_closed"))
+
+    existing = db.execute(
+        "SELECT u.*, c.name AS company_name FROM users u "
+        "JOIN companies c ON c.id = u.company_id WHERE u.email = ?",
+        (payload.email,),
+    ).fetchone()
+    if existing is not None:
+        if existing["email_verified"] or existing["company_id"] != company_id:
+            _record_failure(key)
+            raise HTTPException(status_code=409, detail=i18n.tr(lang, "err_email_exists"))
+        _issue_verification(
+            db,
+            existing["id"],
+            existing["email"],
+            existing["name"],
+            company_id=company_id,
+            company_name=company["name"],
+            lang=lang,
+        )
+        return {
+            "ok": True,
+            "mail_sent": mailer.smtp_configured(),
+            "company": tenants.company_json(company),
+        }
+
+    with db:
+        cur = db.execute(
+            "INSERT INTO users (company_id, email, name, password_hash, role, title, "
+            "avatar_color, is_active, is_superadmin, email_verified, created_at) "
+            "VALUES (?, ?, ?, ?, 'requester', NULL, '#f97316', 1, 0, 0, ?)",
+            (
+                company_id,
+                payload.email,
+                payload.name,
+                security.hash_password(payload.password),
+                security.now_iso(),
+            ),
+        )
+    _issue_verification(
+        db,
+        int(cur.lastrowid),
+        payload.email,
+        payload.name,
+        company_id=company_id,
+        company_name=company["name"],
+        lang=lang,
+    )
+    return {
+        "ok": True,
+        "mail_sent": mailer.smtp_configured(),
+        "company": tenants.company_json(company),
+    }
+
+
 @router.post("/resend")
 def resend_verification(payload: ResendIn, request: Request, db: Db) -> dict:
     lang = i18n.request_lang(request)
@@ -331,6 +417,7 @@ def login(payload: LoginIn, request: Request, response: Response, db: Db) -> dic
         request.headers.get("user-agent"),
         client_ip(request),
     )
+    _maybe_cleanup(db)
     with db:
         db.execute(
             "UPDATE users SET last_login_at = ? WHERE id = ?",
@@ -376,11 +463,12 @@ def update_profile(payload: ProfileUpdateIn, user: CurrentUser, db: Db) -> dict:
 
 @router.post("/password")
 def change_password(payload: PasswordChangeIn, request: Request, user: CurrentUser, db: Db) -> dict:
+    lang = i18n.request_lang(request)
     row = db.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
     if row is None or not security.verify_password(payload.current_password, row["password_hash"]):
-        raise HTTPException(status_code=400, detail="La contraseña actual no es correcta")
+        raise HTTPException(status_code=400, detail=i18n.tr(lang, "err_cur_pass_wrong"))
     if payload.current_password == payload.new_password:
-        raise HTTPException(status_code=400, detail="La nueva contraseña debe ser diferente")
+        raise HTTPException(status_code=400, detail=i18n.tr(lang, "err_pass_same"))
     token = request.cookies.get(config.SESSION_COOKIE)
     with db:
         db.execute(

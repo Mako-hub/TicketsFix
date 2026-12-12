@@ -106,6 +106,19 @@ ROLE_LABELS: dict[str, dict[str, str]] = {
     "de": {"admin": "Administrator", "agent": "Support-Agent", "requester": "Antragsteller"},
 }
 
+STATUS_LABELS: dict[str, dict[str, str]] = {
+    "es": {"open": "Abierto", "in_progress": "En progreso", "waiting": "En espera", "resolved": "Resuelto", "closed": "Cerrado"},
+    "en": {"open": "Open", "in_progress": "In progress", "waiting": "Waiting", "resolved": "Resolved", "closed": "Closed"},
+    "fr": {"open": "Ouvert", "in_progress": "En cours", "waiting": "En attente", "resolved": "Résolu", "closed": "Fermé"},
+    "it": {"open": "Aperto", "in_progress": "In corso", "waiting": "In attesa", "resolved": "Risolto", "closed": "Chiuso"},
+    "de": {"open": "Offen", "in_progress": "In Bearbeitung", "waiting": "Wartend", "resolved": "Gelöst", "closed": "Geschlossen"},
+}
+
+
+def status_label(lang: str, status: str) -> str:
+    code = pick_lang(explicit=lang)
+    return STATUS_LABELS.get(code, STATUS_LABELS["es"]).get(status, status)
+
 STRINGS: dict[str, dict[str, str]] = {
     "es": {
         "verify_subject": "Confirma tu cuenta en {app}",
@@ -153,6 +166,45 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "err_reset_invalid": "Este enlace no es válido o ya fue usado. Solicita uno nuevo.",
         "err_reset_expired": "El enlace caducó. Solicita un nuevo correo de recuperación.",
+        "err_cur_pass_wrong": "La contraseña actual no es correcta",
+        "err_pass_same": "La nueva contraseña debe ser diferente",
+        "err_join_closed": "Esta empresa no permite registro público de clientes.",
+        "invite_link_subject": "Invitación a {company} en {app}",
+        "invite_link_body": (
+            "Hola {name},\n\n"
+            "Te han invitado al espacio de soporte de «{company}» en {app} "
+            "con el rol de {role}.\n\n"
+            "Abre este enlace para elegir tu contraseña y empezar:\n\n"
+            "{link}\n\n"
+            "El enlace caduca en 48 horas y solo puede usarse una vez.\n\n"
+            "— {app} · makotech.ch\n"
+        ),
+        "mail_ticket_created_subj": "[{ref}] Hemos recibido tu solicitud",
+        "mail_ticket_created_body": (
+            "Hola {name},\n\nHemos registrado tu ticket {ref}: {subject}.\n"
+            "Puedes seguir su estado en {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_assigned_subj": "[{ref}] Ticket asignado",
+        "mail_ticket_assigned_body": (
+            "Hola {name},\n\nSe te ha asignado el ticket {ref}: {subject}.\n"
+            "Ver ticket: {url}/#/tickets/{ticket_id}\n\n— {app}"
+        ),
+        "mail_ticket_status_subj": "[{ref}] Actualización de estado: {status}",
+        "mail_ticket_status_body": (
+            "Hola {name},\n\nEl ticket {ref} ({subject}) ahora está en estado «{status}».\n"
+            "Ver ticket: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_reply_subj": "[{ref}] Nueva respuesta",
+        "mail_ticket_reply_body": (
+            "Hola {name},\n\nHay una nueva respuesta en tu ticket {ref} ({subject}).\n"
+            "Ver conversación: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "notif_ticket_created": "Nuevo ticket {ref}: {subject}",
+        "notif_ticket_assigned": "Se te ha asignado el ticket {ref}: {subject}",
+        "notif_ticket_status": "Tu ticket {ref} pasó a estado «{status}»",
+        "notif_ticket_internal": "Nota interna en {ref}",
+        "notif_ticket_reply": "Nueva respuesta en tu ticket {ref}",
+        "notif_ticket_req_reply": "{actor} respondió en {ref}",
     },
     "en": {
         "verify_subject": "Confirm your {app} account",
@@ -200,6 +252,45 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "err_reset_invalid": "This link is invalid or has already been used. Request a new one.",
         "err_reset_expired": "This link has expired. Please request a new reset email.",
+        "err_cur_pass_wrong": "Current password is incorrect",
+        "err_pass_same": "New password must be different",
+        "err_join_closed": "This company does not allow public client registration.",
+        "invite_link_subject": "Invitation to {company} on {app}",
+        "invite_link_body": (
+            "Hi {name},\n\n"
+            "You have been invited to the support workspace for “{company}” on {app} "
+            "as {role}.\n\n"
+            "Open this link to choose your password and get started:\n\n"
+            "{link}\n\n"
+            "This link expires in 48 hours and can only be used once.\n\n"
+            "— {app} · makotech.ch\n"
+        ),
+        "mail_ticket_created_subj": "[{ref}] We received your request",
+        "mail_ticket_created_body": (
+            "Hi {name},\n\nWe logged your ticket {ref}: {subject}.\n"
+            "Track its progress at {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_assigned_subj": "[{ref}] Ticket assigned",
+        "mail_ticket_assigned_body": (
+            "Hi {name},\n\nTicket {ref} has been assigned to you: {subject}.\n"
+            "View ticket: {url}/#/tickets/{ticket_id}\n\n— {app}"
+        ),
+        "mail_ticket_status_subj": "[{ref}] Status update: {status}",
+        "mail_ticket_status_body": (
+            "Hi {name},\n\nTicket {ref} ({subject}) is now “{status}”.\n"
+            "View ticket: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_reply_subj": "[{ref}] New reply",
+        "mail_ticket_reply_body": (
+            "Hi {name},\n\nThere is a new reply on your ticket {ref} ({subject}).\n"
+            "View conversation: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "notif_ticket_created": "New ticket {ref}: {subject}",
+        "notif_ticket_assigned": "Ticket {ref} assigned to you: {subject}",
+        "notif_ticket_status": "Your ticket {ref} is now “{status}”",
+        "notif_ticket_internal": "Internal note on {ref}",
+        "notif_ticket_reply": "New reply on your ticket {ref}",
+        "notif_ticket_req_reply": "{actor} replied on {ref}",
     },
     "fr": {
         "verify_subject": "Confirmez votre compte {app}",
@@ -247,6 +338,45 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "err_reset_invalid": "Ce lien n'est pas valide ou a déjà été utilisé. Demandez-en un nouveau.",
         "err_reset_expired": "Ce lien a expiré. Veuillez demander un nouvel e-mail de réinitialisation.",
+        "err_cur_pass_wrong": "Le mot de passe actuel est incorrect",
+        "err_pass_same": "Le nouveau mot de passe doit être différent",
+        "err_join_closed": "Cette entreprise n'autorise pas l'inscription publique de clients.",
+        "invite_link_subject": "Invitation à {company} sur {app}",
+        "invite_link_body": (
+            "Bonjour {name},\n\n"
+            "Vous avez été invité à l'espace de support de « {company} » sur {app} "
+            "avec le rôle de {role}.\n\n"
+            "Ouvrez ce lien pour choisir votre mot de passe et commencer :\n\n"
+            "{link}\n\n"
+            "Ce lien expire dans 48 heures et ne peut être utilisé qu'une seule fois.\n\n"
+            "— {app} · makotech.ch\n"
+        ),
+        "mail_ticket_created_subj": "[{ref}] Nous avons bien reçu votre demande",
+        "mail_ticket_created_body": (
+            "Bonjour {name},\n\nVotre ticket {ref} a été enregistré : {subject}.\n"
+            "Suivez son avancement sur {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_assigned_subj": "[{ref}] Ticket assigné",
+        "mail_ticket_assigned_body": (
+            "Bonjour {name},\n\nLe ticket {ref} vous a été assigné : {subject}.\n"
+            "Voir le ticket : {url}/#/tickets/{ticket_id}\n\n— {app}"
+        ),
+        "mail_ticket_status_subj": "[{ref}] Mise à jour du statut : {status}",
+        "mail_ticket_status_body": (
+            "Bonjour {name},\n\nLe ticket {ref} ({subject}) est désormais « {status} ».\n"
+            "Voir le ticket : {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_reply_subj": "[{ref}] Nouvelle réponse",
+        "mail_ticket_reply_body": (
+            "Bonjour {name},\n\nUne nouvelle réponse a été ajoutée à votre ticket {ref} ({subject}).\n"
+            "Voir la conversation : {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "notif_ticket_created": "Nouveau ticket {ref} : {subject}",
+        "notif_ticket_assigned": "Ticket {ref} assigné à vous : {subject}",
+        "notif_ticket_status": "Votre ticket {ref} est passé à « {status} »",
+        "notif_ticket_internal": "Note interne sur {ref}",
+        "notif_ticket_reply": "Nouvelle réponse sur votre ticket {ref}",
+        "notif_ticket_req_reply": "{actor} a répondu sur {ref}",
     },
     "it": {
         "verify_subject": "Conferma il tuo account {app}",
@@ -294,6 +424,45 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "err_reset_invalid": "Questo link non è valido o è già stato utilizzato. Richiedine uno nuovo.",
         "err_reset_expired": "Il link è scaduto. Richiedi una nuova email di recupero.",
+        "err_cur_pass_wrong": "La password attuale non è corretta",
+        "err_pass_same": "La nuova password deve essere diversa",
+        "err_join_closed": "Questa azienda non consente la registrazione pubblica dei clienti.",
+        "invite_link_subject": "Invito a {company} su {app}",
+        "invite_link_body": (
+            "Ciao {name},\n\n"
+            "Sei stato invitato nello spazio di supporto di «{company}» su {app} "
+            "con il ruolo di {role}.\n\n"
+            "Apri questo link per scegliere la tua password e iniziare:\n\n"
+            "{link}\n\n"
+            "Il link scade tra 48 ore e può essere usato una sola volta.\n\n"
+            "— {app} · makotech.ch\n"
+        ),
+        "mail_ticket_created_subj": "[{ref}] Abbiamo ricevuto la tua richiesta",
+        "mail_ticket_created_body": (
+            "Ciao {name},\n\nAbbiamo registrato il tuo ticket {ref}: {subject}.\n"
+            "Segui lo stato su {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_assigned_subj": "[{ref}] Ticket assegnato",
+        "mail_ticket_assigned_body": (
+            "Ciao {name},\n\nTi è stato assegnato il ticket {ref}: {subject}.\n"
+            "Apri ticket: {url}/#/tickets/{ticket_id}\n\n— {app}"
+        ),
+        "mail_ticket_status_subj": "[{ref}] Aggiornamento stato: {status}",
+        "mail_ticket_status_body": (
+            "Ciao {name},\n\nIl ticket {ref} ({subject}) è ora «{status}».\n"
+            "Apri ticket: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_reply_subj": "[{ref}] Nuova risposta",
+        "mail_ticket_reply_body": (
+            "Ciao {name},\n\nC'è una nuova risposta sul tuo ticket {ref} ({subject}).\n"
+            "Apri conversazione: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "notif_ticket_created": "Nuovo ticket {ref}: {subject}",
+        "notif_ticket_assigned": "Ti è stato assegnato il ticket {ref}: {subject}",
+        "notif_ticket_status": "Il tuo ticket {ref} è ora «{status}»",
+        "notif_ticket_internal": "Nota interna su {ref}",
+        "notif_ticket_reply": "Nuova risposta sul tuo ticket {ref}",
+        "notif_ticket_req_reply": "{actor} ha risposto su {ref}",
     },
     "de": {
         "verify_subject": "Bestätige dein {app}-Konto",
@@ -341,6 +510,45 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "err_reset_invalid": "Dieser Link ist ungültig oder wurde bereits verwendet. Fordere einen neuen an.",
         "err_reset_expired": "Der Link ist abgelaufen. Bitte fordere eine neue E-Mail an.",
+        "err_cur_pass_wrong": "Das aktuelle Passwort ist nicht korrekt",
+        "err_pass_same": "Das neue Passwort muss anders sein",
+        "err_join_closed": "Dieses Unternehmen erlaubt keine öffentliche Kundenregistrierung.",
+        "invite_link_subject": "Einladung zu {company} bei {app}",
+        "invite_link_body": (
+            "Hallo {name},\n\n"
+            "Du wurdest in den Support-Bereich von „{company}“ bei {app} "
+            "als {role} eingeladen.\n\n"
+            "Öffne diesen Link, um dein Passwort zu wählen und loszulegen:\n\n"
+            "{link}\n\n"
+            "Der Link ist 48 Stunden gültig und kann nur einmal verwendet werden.\n\n"
+            "— {app} · makotech.ch\n"
+        ),
+        "mail_ticket_created_subj": "[{ref}] Wir haben deine Anfrage erhalten",
+        "mail_ticket_created_body": (
+            "Hallo {name},\n\nWir haben dein Ticket {ref} erfasst: {subject}.\n"
+            "Status verfolgen: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_assigned_subj": "[{ref}] Ticket zugewiesen",
+        "mail_ticket_assigned_body": (
+            "Hallo {name},\n\nDir wurde das Ticket {ref} zugewiesen: {subject}.\n"
+            "Ticket ansehen: {url}/#/tickets/{ticket_id}\n\n— {app}"
+        ),
+        "mail_ticket_status_subj": "[{ref}] Status-Update: {status}",
+        "mail_ticket_status_body": (
+            "Hallo {name},\n\nTicket {ref} ({subject}) hat jetzt den Status „{status}“.\n"
+            "Ticket ansehen: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_ticket_reply_subj": "[{ref}] Neue Antwort",
+        "mail_ticket_reply_body": (
+            "Hallo {name},\n\nEs gibt eine neue Antwort zu deinem Ticket {ref} ({subject}).\n"
+            "Unterhaltung ansehen: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "notif_ticket_created": "Neues Ticket {ref}: {subject}",
+        "notif_ticket_assigned": "Ticket {ref} dir zugewiesen: {subject}",
+        "notif_ticket_status": "Dein Ticket {ref} hat jetzt den Status „{status}“",
+        "notif_ticket_internal": "Interne Notiz in {ref}",
+        "notif_ticket_reply": "Neue Antwort in deinem Ticket {ref}",
+        "notif_ticket_req_reply": "{actor} hat in {ref} geantwortet",
     },
 }
 

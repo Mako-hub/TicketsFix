@@ -6,10 +6,10 @@ import sqlite3
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse, Response
 
-from app import config
+from app import config, i18n
 from app.deps import CurrentUser, Db, load_ticket, staff_user
 from app.models import CommentCreateIn, TicketBulkIn, TicketCreateIn, TicketUpdateIn
 from app.security import utcnow
@@ -57,16 +57,73 @@ def list_tickets(
     )
 
 
+@router.get("/tickets/export.csv")
+def export_tickets_csv(
+    request: Request,
+    user: CurrentUser,
+    db: Db,
+    q: str | None = None,
+    status_filter: str | None = Query(default=None, alias="status"),
+    priority: str | None = None,
+    category_id: int | None = None,
+    assignee: str | None = None,
+    tag: str | None = None,
+    sla: str | None = None,
+    sort: str = "updated",
+    view: str | None = None,
+) -> Response:
+    lang = i18n.request_lang(request)
+    csv_text = ticket_service.export_tickets_csv(
+        db,
+        user,
+        lang=lang,
+        q=q,
+        statuses=_split(status_filter),
+        priorities=_split(priority),
+        category_id=category_id,
+        assignee=assignee,
+        tag=tag,
+        sla=sla,
+        sort=sort,
+        view=view,
+    )
+    slug = user.get("company_slug") or "tickets"
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="tickets-{slug}.csv"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.post("/tickets", status_code=status.HTTP_201_CREATED)
-def create_ticket(payload: TicketCreateIn, user: CurrentUser, db: Db) -> dict:
-    return ticket_service.create_ticket(db, user, payload)
+def create_ticket(
+    payload: TicketCreateIn,
+    request: Request,
+    bg: BackgroundTasks,
+    user: CurrentUser,
+    db: Db,
+) -> dict:
+    return ticket_service.create_ticket(
+        db, user, payload, lang=i18n.request_lang(request), bg=bg
+    )
 
 
 @router.post("/tickets/bulk")
-def bulk_update(payload: TicketBulkIn, user: CurrentUser, db: Db) -> dict:
+def bulk_update(
+    payload: TicketBulkIn,
+    request: Request,
+    bg: BackgroundTasks,
+    user: CurrentUser,
+    db: Db,
+) -> dict:
     if user["role"] not in ("admin", "agent"):
         raise HTTPException(status_code=403, detail="Necesitas permisos de agente")
-    return ticket_service.bulk_update(db, user, payload)
+    return ticket_service.bulk_update(
+        db, user, payload, lang=i18n.request_lang(request), bg=bg
+    )
 
 
 @router.get("/tickets/{ticket_id}")
@@ -76,15 +133,33 @@ def get_ticket(ticket_id: int, user: CurrentUser, db: Db) -> dict:
 
 
 @router.patch("/tickets/{ticket_id}")
-def update_ticket(ticket_id: int, payload: TicketUpdateIn, user: CurrentUser, db: Db) -> dict:
+def update_ticket(
+    ticket_id: int,
+    payload: TicketUpdateIn,
+    request: Request,
+    bg: BackgroundTasks,
+    user: CurrentUser,
+    db: Db,
+) -> dict:
     row = load_ticket(db, ticket_id, user)
-    return ticket_service.update_ticket(db, user, row, payload)
+    return ticket_service.update_ticket(
+        db, user, row, payload, lang=i18n.request_lang(request), bg=bg
+    )
 
 
 @router.post("/tickets/{ticket_id}/comments", status_code=status.HTTP_201_CREATED)
-def add_comment(ticket_id: int, payload: CommentCreateIn, user: CurrentUser, db: Db) -> dict:
+def add_comment(
+    ticket_id: int,
+    payload: CommentCreateIn,
+    request: Request,
+    bg: BackgroundTasks,
+    user: CurrentUser,
+    db: Db,
+) -> dict:
     row = load_ticket(db, ticket_id, user)
-    return ticket_service.add_comment(db, user, row, payload)
+    return ticket_service.add_comment(
+        db, user, row, payload, lang=i18n.request_lang(request), bg=bg
+    )
 
 
 @router.post("/tickets/{ticket_id}/attachments", status_code=status.HTTP_201_CREATED)

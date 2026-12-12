@@ -84,6 +84,11 @@ export async function renderTickets(route) {
   }
   if (query.view) addChip("view", viewLabel(query.view));
 
+  const exportParams = new URLSearchParams(
+    Object.fromEntries(Object.entries(query).filter(([k, v]) => v && k !== "page"))
+  ).toString();
+  const exportUrl = `/api/tickets/export.csv${exportParams ? `?${exportParams}` : ""}`;
+
   const html = ui.html`
     <div class="page-head">
       <div>
@@ -95,6 +100,7 @@ export async function renderTickets(route) {
         </p>
       </div>
       <div class="page-actions">
+        <a class="btn" href="${exportUrl}" download>${ui.icon("download")} ${t("tk_export_csv")}</a>
         <a class="btn" href="#/dashboard">${ui.icon("grid")} ${t("nav_dashboard")}</a>
         <button class="btn btn-primary" id="new-ticket">${ui.icon("plus")} ${t("dash_new_ticket")}</button>
       </div>

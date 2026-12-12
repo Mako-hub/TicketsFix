@@ -124,6 +124,9 @@ def session_from_token(conn: sqlite3.Connection, token: str | None) -> sqlite3.R
 
 
 def cleanup_sessions(conn: sqlite3.Connection) -> int:
+    now = now_iso()
     with conn:
-        cur = conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now_iso(),))
+        cur = conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+        conn.execute("DELETE FROM email_verifications WHERE expires_at <= ?", (now,))
+        conn.execute("DELETE FROM password_resets WHERE expires_at <= ?", (now,))
     return cur.rowcount

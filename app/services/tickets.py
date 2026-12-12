@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import sqlite3
 from datetime import datetime, timedelta
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 
+from app import config, i18n
 from app.deps import TICKET_SELECT
 from app.security import iso, now_iso, utcnow
+from app.services import mailer, tenants
 from app.services.activity import add_event, enqueue_email, notify, notify_staff
 from app.services.serializers import (
     attachment_item,
@@ -128,7 +132,7 @@ def _counts_map(
 
 def _paginate(page: int, per_page: int) -> tuple[int, int, int]:
     page = max(1, page)
-    per_page = min(100, max(5, per_page))
+    per_page = min(5000, max(5, per_page))
     return page, per_page, (page - 1) * per_page
 
 
@@ -371,10 +375,87 @@ def pick_assignee(conn: sqlite3.Connection, company_id: int) -> int | None:
     return row["id"] if row else None
 
 
-def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
+def _schedule_mails(bg: BackgroundTasks | None, outbox_ids: list[int]) -> None:
+    if bg is None or not outbox_ids or not mailer.smtp_configured():
+        return
+    for oid in outbox_ids:
+        if oid:
+            bg.add_task(mailer.deliver_outbox, oid)
+
+
+def _emails_enabled(conn: sqlite3.Connection, company_id: int) -> bool:
+    return get_setting(conn, "email_notifications", "1", company_id=company_id) == "1"
+
+
+def _csv_safe(value: object) -> str:
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def export_tickets_csv(
+    conn: sqlite3.Connection,
+    user: dict,
+    *,
+    lang: str = "es",
+    **filters,
+) -> str:
+    """Exporta hasta 5000 tickets filtrados de la empresa en CSV compatible con Excel."""
+    data = list_tickets(conn, user, page=1, per_page=5000, **filters)
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM para acentos en Excel
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Ref",
+            "Subject",
+            "Status",
+            "Priority",
+            "Category",
+            "Requester",
+            "Requester Email",
+            "Assignee",
+            "Tags",
+            "Source",
+            "SLA",
+            "Created At",
+            "Last Activity",
+        ]
+    )
+    for item in data["items"]:
+        writer.writerow(
+            [
+                _csv_safe(item["ref"]),
+                _csv_safe(item["subject"]),
+                _csv_safe(i18n.status_label(lang, item["status"])),
+                _csv_safe(item["priority"]),
+                _csv_safe(item["category"]["name"] if item.get("category") else ""),
+                _csv_safe(item["requester"]["name"] if item.get("requester") else ""),
+                _csv_safe(item["requester"]["email"] if item.get("requester") else ""),
+                _csv_safe(item["assignee"]["name"] if item.get("assignee") else ""),
+                _csv_safe(", ".join(item.get("tags") or [])),
+                _csv_safe(item["source"]),
+                _csv_safe(item["sla"]["overall"] if item.get("sla") else ""),
+                _csv_safe(item["created_at"]),
+                _csv_safe(item["last_activity_at"]),
+            ]
+        )
+    return buf.getvalue()
+
+
+def create_ticket(
+    conn: sqlite3.Connection,
+    actor: dict,
+    data,
+    *,
+    lang: str = "es",
+    bg: BackgroundTasks | None = None,
+) -> dict:
     now = utcnow()
     now_s = iso(now)
     company_id = actor["company_id"]
+    company_name = actor.get("company_name") or config.APP_NAME
     assignee_id = data.assignee_id
     if assignee_id is not None and actor["role"] == "requester":
         raise HTTPException(status_code=403, detail="No puedes asignar responsables")
@@ -384,7 +465,11 @@ def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
         assignee_id = pick_assignee(conn, company_id)
 
     response_due, resolution_due = _sla_due(conn, company_id, data.priority, now)
+    send_mails = _emails_enabled(conn, company_id)
+    outbox_ids: list[int] = []
+
     with conn:
+        ref = tenants.next_ticket_ref(conn, company_id)
         cur = conn.execute(
             "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
             "source, category_id, requester_id, assignee_id, created_at, updated_at, "
@@ -392,7 +477,7 @@ def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
             "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
             (
                 company_id,
-                "PENDING",
+                ref,
                 data.subject,
                 data.description,
                 data.priority,
@@ -407,9 +492,7 @@ def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
                 resolution_due,
             ),
         )
-        ticket_id = cur.lastrowid
-        ref = f"TCK-{ticket_id:05d}"
-        conn.execute("UPDATE tickets SET ref = ? WHERE id = ?", (ref, ticket_id))
+        ticket_id = int(cur.lastrowid)
         tags = set_tags(conn, ticket_id, data.tags)
         add_event(
             conn,
@@ -422,17 +505,28 @@ def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
             conn,
             company_id,
             ticket_id,
-            f"Nuevo ticket {ref}: {data.subject}",
+            i18n.tr(lang, "notif_ticket_created", ref=ref, subject=data.subject),
             actor_id=actor["id"],
         )
-        enqueue_email(
-            conn,
-            actor["email"],
-            f"[{ref}] Hemos recibido tu solicitud",
-            f"Hola {actor['name']},\n\nHemos registrado tu ticket {ref}: "
-            f"{data.subject}.\nPuedes seguir su estado en el portal.\n\n— Equipo de soporte",
-            company_id=company_id,
-        )
+        if send_mails:
+            oid = enqueue_email(
+                conn,
+                actor["email"],
+                i18n.tr(lang, "mail_ticket_created_subj", ref=ref),
+                i18n.tr(
+                    lang,
+                    "mail_ticket_created_body",
+                    name=actor["name"],
+                    ref=ref,
+                    subject=data.subject,
+                    url=config.PUBLIC_URL,
+                    ticket_id=ticket_id,
+                    company=company_name,
+                ),
+                company_id=company_id,
+            )
+            if oid:
+                outbox_ids.append(oid)
         if assignee_id:
             assigned = conn.execute(
                 "SELECT name, email FROM users WHERE id = ?", (assignee_id,)
@@ -442,23 +536,43 @@ def create_ticket(conn: sqlite3.Connection, actor: dict, data) -> dict:
                 assignee_id,
                 ticket_id,
                 "assigned",
-                f"Se te ha asignado el ticket {ref}: {data.subject}",
+                i18n.tr(lang, "notif_ticket_assigned", ref=ref, subject=data.subject),
                 actor_id=actor["id"],
             )
-            enqueue_email(
-                conn,
-                assigned["email"],
-                f"[{ref}] Nuevo ticket asignado",
-                f"Hola {assigned['name']},\n\nSe te ha asignado el ticket {ref}: "
-                f"{data.subject}.\nPrioridad: {data.priority}.\n\n— TicketsFix",
-                company_id=company_id,
-            )
+            if send_mails and assigned:
+                oid = enqueue_email(
+                    conn,
+                    assigned["email"],
+                    i18n.tr(lang, "mail_ticket_assigned_subj", ref=ref),
+                    i18n.tr(
+                        lang,
+                        "mail_ticket_assigned_body",
+                        name=assigned["name"],
+                        ref=ref,
+                        subject=data.subject,
+                        url=config.PUBLIC_URL,
+                        ticket_id=ticket_id,
+                        app=config.APP_NAME,
+                    ),
+                    company_id=company_id,
+                )
+                if oid:
+                    outbox_ids.append(oid)
 
+    _schedule_mails(bg, outbox_ids)
     row = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
     return get_ticket_detail(conn, row, actor)
 
 
-def update_ticket(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -> dict:
+def update_ticket(
+    conn: sqlite3.Connection,
+    actor: dict,
+    row: sqlite3.Row,
+    data,
+    *,
+    lang: str = "es",
+    bg: BackgroundTasks | None = None,
+) -> dict:
     current = dict(row)
     ticket_id = current["id"]
     company_id = current["company_id"]
@@ -567,6 +681,10 @@ def update_ticket(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data)
     params.extend([now_s, now_s])
     params.append(ticket_id)
 
+    send_mails = _emails_enabled(conn, company_id)
+    company_name = actor.get("company_name") or config.APP_NAME
+    outbox_ids: list[int] = []
+
     with conn:
         conn.execute(f"UPDATE tickets SET {', '.join(updates)} WHERE id = ?", params)
         for field, old, new in changes:
@@ -625,47 +743,81 @@ def update_ticket(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data)
                 data.assignee_id,
                 ticket_id,
                 "assigned",
-                f"Se te ha asignado el ticket {ref}: {current['subject']}",
+                i18n.tr(lang, "notif_ticket_assigned", ref=ref, subject=current["subject"]),
                 actor_id=actor["id"],
             )
-            enqueue_email(
-                conn,
-                assignee["email"],
-                f"[{ref}] Ticket asignado",
-                f"Hola {assignee['name']},\n\nSe te ha asignado el ticket {ref}: "
-                f"{current['subject']}.\n\n— TicketsFix",
-                company_id=company_id,
-            )
+            if send_mails and assignee:
+                oid = enqueue_email(
+                    conn,
+                    assignee["email"],
+                    i18n.tr(lang, "mail_ticket_assigned_subj", ref=ref),
+                    i18n.tr(
+                        lang,
+                        "mail_ticket_assigned_body",
+                        name=assignee["name"],
+                        ref=ref,
+                        subject=current["subject"],
+                        url=config.PUBLIC_URL,
+                        ticket_id=ticket_id,
+                        app=config.APP_NAME,
+                    ),
+                    company_id=company_id,
+                )
+                if oid:
+                    outbox_ids.append(oid)
 
         if new_status and new_status != current["status"]:
             requester = conn.execute(
                 "SELECT name, email FROM users WHERE id = ?", (current["requester_id"],)
             ).fetchone()
+            status_text = i18n.status_label(lang, new_status)
             notify(
                 conn,
                 current["requester_id"],
                 ticket_id,
                 "status_changed",
-                f"Tu ticket {ref} pasó a estado «{new_status}»",
+                i18n.tr(lang, "notif_ticket_status", ref=ref, status=status_text),
                 actor_id=actor["id"],
             )
-            enqueue_email(
-                conn,
-                requester["email"],
-                f"[{ref}] Actualización de estado: {new_status}",
-                f"Hola {requester['name']},\n\nEl ticket {ref} ({current['subject']}) "
-                f"ahora está en estado «{new_status}».\n\n— Equipo de soporte",
-                company_id=company_id,
-            )
+            if send_mails and requester:
+                oid = enqueue_email(
+                    conn,
+                    requester["email"],
+                    i18n.tr(lang, "mail_ticket_status_subj", ref=ref, status=status_text),
+                    i18n.tr(
+                        lang,
+                        "mail_ticket_status_body",
+                        name=requester["name"],
+                        ref=ref,
+                        subject=current["subject"],
+                        status=status_text,
+                        url=config.PUBLIC_URL,
+                        ticket_id=ticket_id,
+                        company=company_name,
+                    ),
+                    company_id=company_id,
+                )
+                if oid:
+                    outbox_ids.append(oid)
 
+    _schedule_mails(bg, outbox_ids)
     fresh = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
     return get_ticket_detail(conn, fresh, actor)
 
 
-def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -> dict:
+def add_comment(
+    conn: sqlite3.Connection,
+    actor: dict,
+    row: sqlite3.Row,
+    data,
+    *,
+    lang: str = "es",
+    bg: BackgroundTasks | None = None,
+) -> dict:
     current = dict(row)
     ticket_id = current["id"]
     company_id = current["company_id"]
+    company_name = actor.get("company_name") or config.APP_NAME
     ref = current["ref"]
     is_staff = actor["role"] in ("admin", "agent")
     if data.is_internal and not is_staff:
@@ -673,6 +825,8 @@ def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -
 
     now = utcnow()
     now_s = iso(now)
+    send_mails = _emails_enabled(conn, company_id)
+    outbox_ids: list[int] = []
     with conn:
         cur = conn.execute(
             "INSERT INTO comments (ticket_id, author_id, body, is_internal, created_at) "
@@ -710,7 +864,7 @@ def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -
                 if assignee:
                     notify(
                         conn, assignee["id"], ticket_id, "internal_note",
-                        f"Nota interna en {ref}", actor_id=actor["id"],
+                        i18n.tr(lang, "notif_ticket_internal", ref=ref), actor_id=actor["id"],
                     )
             elif current["requester_id"] != actor["id"]:
                 notify(
@@ -718,17 +872,28 @@ def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -
                     current["requester_id"],
                     ticket_id,
                     "reply",
-                    f"Nueva respuesta en tu ticket {ref}",
+                    i18n.tr(lang, "notif_ticket_reply", ref=ref),
                     actor_id=actor["id"],
                 )
-                enqueue_email(
-                    conn,
-                    requester["email"],
-                    f"[{ref}] Nueva respuesta",
-                    f"Hola {requester['name']},\n\nHay una nueva respuesta en tu ticket "
-                    f"{ref} ({current['subject']}).\n\n— Equipo de soporte",
-                    company_id=company_id,
-                )
+                if send_mails and requester:
+                    oid = enqueue_email(
+                        conn,
+                        requester["email"],
+                        i18n.tr(lang, "mail_ticket_reply_subj", ref=ref),
+                        i18n.tr(
+                            lang,
+                            "mail_ticket_reply_body",
+                            name=requester["name"],
+                            ref=ref,
+                            subject=current["subject"],
+                            url=config.PUBLIC_URL,
+                            ticket_id=ticket_id,
+                            company=company_name,
+                        ),
+                        company_id=company_id,
+                    )
+                    if oid:
+                        outbox_ids.append(oid)
         else:
             targets = [assignee] if assignee else conn.execute(
                 "SELECT id, name, email FROM users WHERE company_id = ? "
@@ -741,10 +906,30 @@ def add_comment(conn: sqlite3.Connection, actor: dict, row: sqlite3.Row, data) -
                     target["id"],
                     ticket_id,
                     "requester_reply",
-                    f"{actor['name']} respondió en {ref}",
+                    i18n.tr(lang, "notif_ticket_req_reply", actor=actor["name"], ref=ref),
                     actor_id=actor["id"],
                 )
+                if send_mails and target["id"] != actor["id"]:
+                    oid = enqueue_email(
+                        conn,
+                        target["email"],
+                        i18n.tr(lang, "mail_ticket_reply_subj", ref=ref),
+                        i18n.tr(
+                            lang,
+                            "mail_ticket_reply_body",
+                            name=target["name"],
+                            ref=ref,
+                            subject=current["subject"],
+                            url=config.PUBLIC_URL,
+                            ticket_id=ticket_id,
+                            company=company_name,
+                        ),
+                        company_id=company_id,
+                    )
+                    if oid:
+                        outbox_ids.append(oid)
 
+    _schedule_mails(bg, outbox_ids)
     fresh = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
     return get_ticket_detail(conn, fresh, actor)
 
@@ -783,7 +968,14 @@ def register_attachment(
     return get_ticket_detail(conn, fresh, actor)
 
 
-def bulk_update(conn: sqlite3.Connection, actor: dict, payload) -> dict:
+def bulk_update(
+    conn: sqlite3.Connection,
+    actor: dict,
+    payload,
+    *,
+    lang: str = "es",
+    bg: BackgroundTasks | None = None,
+) -> dict:
     if actor["role"] not in ("admin", "agent"):
         raise HTTPException(status_code=403, detail="Necesitas permisos de agente")
     updated = 0
@@ -813,7 +1005,7 @@ def bulk_update(conn: sqlite3.Connection, actor: dict, payload) -> dict:
                 data = TicketUpdateIn(priority=payload.value)
             else:
                 raise HTTPException(status_code=400, detail="Acción no válida")
-            update_ticket(conn, actor, row, data)
+            update_ticket(conn, actor, row, data, lang=lang, bg=bg)
             updated += 1
         except HTTPException as exc:
             errors.append(f"{ticket_id}: {exc.detail}")

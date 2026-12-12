@@ -33,6 +33,11 @@ async def lifespan(_app: FastAPI):
     init_db()
     if os.environ.get("TF_SEED", "1") != "0":
         seed_demo()
+    conn = connect()
+    try:
+        security.cleanup_sessions(conn)
+    finally:
+        conn.close()
     yield
 
 
@@ -64,7 +69,7 @@ def create_app() -> FastAPI:
                     content={"detail": "Origen no permitido"},
                 )
 
-            if path not in CSRF_EXEMPT:
+            if path not in CSRF_EXEMPT and not path.startswith("/api/auth/join/"):
                 token = request.cookies.get(config.SESSION_COOKIE)
                 header = request.headers.get("x-csrf-token", "")
                 valid = False
@@ -143,6 +148,29 @@ def create_app() -> FastAPI:
             "registration_open": config.REGISTRATION_OPEN,
             "email_verification": True,
         }
+
+    @application.get("/api/public/companies/{slug}", tags=["public"])
+    def public_company_info(slug: str) -> dict:
+        conn = connect()
+        try:
+            row = conn.execute(
+                "SELECT id, name, slug, is_active FROM companies WHERE slug = ?",
+                (slug.strip().lower(),),
+            ).fetchone()
+            if row is None or not row["is_active"]:
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=404, detail="Empresa no encontrada")
+            allow = (
+                get_setting(conn, "allow_client_signup", "1", company_id=int(row["id"])) == "1"
+            )
+            return {
+                "name": row["name"],
+                "slug": row["slug"],
+                "allow_client_signup": allow,
+            }
+        finally:
+            conn.close()
 
     if config.STATIC_DIR.exists():
         application.mount(

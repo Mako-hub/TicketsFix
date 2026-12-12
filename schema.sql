@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS companies (
     name       TEXT NOT NULL,
     slug       TEXT NOT NULL UNIQUE,
     is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    ticket_seq INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -91,7 +92,7 @@ CREATE TABLE IF NOT EXISTS sla_policies (
 CREATE TABLE IF NOT EXISTS tickets (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id           INTEGER NOT NULL REFERENCES companies(id),
-    ref                  TEXT NOT NULL UNIQUE,
+    ref                  TEXT NOT NULL,
     subject              TEXT NOT NULL,
     description          TEXT NOT NULL,
     status               TEXT NOT NULL DEFAULT 'open'
@@ -111,7 +112,8 @@ CREATE TABLE IF NOT EXISTS tickets (
     closed_at            TEXT,
     response_due_at      TEXT,
     resolution_due_at    TEXT,
-    tags_cache           TEXT NOT NULL DEFAULT '[]'
+    tags_cache           TEXT NOT NULL DEFAULT '[]',
+    UNIQUE (company_id, ref)
 );
 
 CREATE INDEX IF NOT EXISTS idx_tickets_status    ON tickets(status);

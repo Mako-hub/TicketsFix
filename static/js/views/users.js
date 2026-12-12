@@ -3,7 +3,7 @@
 import { api, apiPatch, apiPost, apiDelete } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
-import { isAdmin } from "../store.js";
+import { isAdmin, state } from "../store.js";
 
 const PALETTE = [
   "#6366f1", "#f97316", "#10b981", "#ec4899", "#0ea5e9",
@@ -65,8 +65,8 @@ function userForm(user) {
         </div>
       </div>
       <div class="field">
-        <label for="user-password">${isNew ? t("usr_pass_initial") : t("usr_pass_new")}</label>
-        <input class="input" id="user-password" type="password" minlength="8" maxlength="200" placeholder="${isNew ? t("reg_password_placeholder") : t("usr_pass_new_ph")}">
+        <label for="user-password">${isNew ? t("usr_pass_optional") : t("usr_pass_new")}</label>
+        <input class="input" id="user-password" type="password" minlength="8" maxlength="200" placeholder="${isNew ? t("usr_pass_invite_ph") : t("usr_pass_new_ph")}">
         <span class="hint">${t("usr_pass_hint")}</span>
       </div>
       <div class="field">
@@ -128,14 +128,19 @@ function openUserModal({ user = null, onSaved }) {
         const password = form.querySelector("#user-password").value;
         if (payload.name.length < 2) return showError(t("usr_err_name"));
         if (!payload.email.includes("@")) return showError(t("usr_err_email"));
-        if (isNew && password.length < 8) return showError(t("usr_err_pass"));
+        if (password && password.length < 8) return showError(t("usr_err_pass"));
         if (password) payload.password = password;
 
         try {
-          if (isNew) await apiPost("/users", payload);
-          else await apiPatch(`/users/${user.id}`, payload);
-          modal.close();
-          ui.toast(isNew ? t("usr_created") : t("usr_updated"));
+          if (isNew) {
+            const res = await apiPost("/users", payload);
+            modal.close();
+            ui.toast(res.invited_by_link ? t("usr_invited_toast") : t("usr_created"));
+          } else {
+            await apiPatch(`/users/${user.id}`, payload);
+            modal.close();
+            ui.toast(t("usr_updated"));
+          }
           onSaved?.();
         } catch (err) {
           showError(err?.message || t("usr_err_save"));
@@ -164,6 +169,7 @@ export async function renderUsers() {
         <p class="page-sub">${t("usr_sub", { staff: counts.staff, req: counts.requesters, inactive: counts.inactive })}</p>
       </div>
       <div class="page-actions">
+        ${state.company?.slug ? ui.html`<button class="btn" id="copy-join-link">${ui.icon("copy")} ${t("usr_copy_portal")}</button>` : ""}
         ${admin ? ui.html`<button class="btn btn-primary" id="new-user">${ui.icon("plus")} ${t("usr_new")}</button>` : ""}
       </div>
     </div>
@@ -241,6 +247,11 @@ export async function renderUsers() {
       }
       search.addEventListener("input", ui.debounce(filter, 180));
       role.addEventListener("change", filter);
+
+      view.querySelector("#copy-join-link")?.addEventListener("click", async () => {
+        const url = `${window.location.origin}/#/join/${state.company.slug}`;
+        if (await ui.copyText(url)) ui.toast(t("set_portal_copied"), "info");
+      });
 
       view.querySelector("#new-user")?.addEventListener("click", () => {
         openUserModal({ onSaved: () => window.dispatchEvent(new Event("tf:refresh")) });
