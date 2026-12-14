@@ -23,7 +23,7 @@ let authView = "login"; // "login" | "register" | "forgot" | "reset"
 /* ------------------------------------------------------------------- theme */
 
 function currentTheme() {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function themeIcon() {

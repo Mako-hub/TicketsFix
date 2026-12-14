@@ -1,8 +1,8 @@
 // Applied before styles paint to avoid a theme flash.
+// Suite ProntoFix / TicketsFix defaults to dark mode unless the user switches.
 try {
   const stored = localStorage.getItem("tf-theme");
-  const preferred = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  document.documentElement.dataset.theme = stored === "dark" || stored === "light" ? stored : preferred;
+  document.documentElement.dataset.theme = stored === "light" ? "light" : "dark";
 } catch (_) {
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = "dark";
 }
