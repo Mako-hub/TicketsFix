@@ -177,11 +177,11 @@ function shellHtml() {
 
   return ui.html`
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#/dashboard" aria-label="${companyName} · ${t("nav_dashboard")}">
+      <a class="brand" href="#/dashboard" aria-label="TicketsFix · makotech.ch">
         <span class="brand-mark">${ui.brandMark()}</span>
         <span class="brand-text">
-          <strong id="brand-company-name">${companyName}</strong>
-          <small>${appName}</small>
+          <strong id="brand-app-name">TicketsFix</strong>
+          <small id="brand-company-name">${companyName.toLowerCase().includes('makotech') ? 'makotech.ch' : companyName}</small>
         </span>
       </a>
 
