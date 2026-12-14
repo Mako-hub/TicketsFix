@@ -27,7 +27,18 @@ export const EQUIPMENT_KINDS = [
 ];
 
 function kindMap() {
-  return Object.fromEntries(EQUIPMENT_KINDS.map((kind) => [kind, t(`equip_kind_${kind}`)]));
+  const map = {
+    laptop: t("equip_kind_laptop"),
+    desktop: t("equip_kind_desktop"),
+    printer: t("equip_kind_printer"),
+    scanner: t("equip_kind_scanner"),
+    monitor: t("equip_kind_monitor"),
+    server: t("equip_kind_server"),
+    network: t("equip_kind_network"),
+    phone: t("equip_kind_phone"),
+    other: t("equip_kind_other"),
+  };
+  return map;
 }
 
 function statusMeta() {
@@ -50,7 +61,7 @@ function tagChip(tag) {
 }
 
 function kindLabel(kind) {
-  return kind ? t(`equip_kind_${kind}`) : "—";
+  const km = kindMap(); return km[kind] || kind || "—";
 }
 
 function brandModel(item) {

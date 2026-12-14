@@ -176,7 +176,7 @@ export function openClientDetail(client, { onChanged = null } = {}) {
                       <li>
                         <span class="equip-tag">${eq.asset_tag || `#${eq.id}`}</span>
                         <span class="grow">${ui.escapeHtml(eq.name)}</span>
-                        <span class="muted-text">${eq.kind ? t(`equip_kind_${eq.kind}`) : ""}</span>
+                        <span class="muted-text">${eq.kind || ""}</span>
                       </li>`
                   )}
                 </ul>`

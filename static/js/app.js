@@ -14,7 +14,6 @@ import { renderUsers } from "./views/users.js";
 import { renderSettings } from "./views/settings.js";
 import { renderProfile } from "./views/profile.js";
 import { renderCompanies } from "./views/companies.js";
-import { renderEquipment } from "./views/equipment.js";
 import { renderClients } from "./views/clients.js";
 
 const app = document.getElementById("app");
@@ -55,7 +54,7 @@ function parseRoute() {
   const query = Object.fromEntries(new URLSearchParams(queryPart || ""));
   let name = segments[0] || "dashboard";
   if (name === "tickets" && segments[1]) name = "ticket";
-  if (!["dashboard", "tickets", "ticket", "users", "settings", "profile", "companies", "privacy", "equipment", "clients"].includes(name)) {
+  if (!["dashboard", "tickets", "ticket", "users", "settings", "profile", "companies", "privacy", "clients"].includes(name)) {
     name = "dashboard";
   }
   return { name, segments, query };
@@ -107,11 +106,6 @@ async function renderRoute() {
     window.location.hash = "#/dashboard";
     return;
   }
-  if (route.name === "equipment" && !isStaff()) {
-    ui.toast(t("err_no_access_section"), "error");
-    window.location.hash = "#/dashboard";
-    return;
-  }
 
   setActiveNav(route.name);
   const workspaceName = state.company?.name || state.config?.site_name || "TicketsFix";
@@ -131,7 +125,6 @@ async function renderRoute() {
     profile: renderProfile,
     companies: renderCompanies,
     privacy: renderPrivacy,
-    equipment: renderEquipment,
     clients: renderClients,
   };
 
@@ -195,14 +188,11 @@ function shellHtml() {
           ${ui.raw(`<span class="nav-badge accent" data-badge="open"${openBadge ? "" : " hidden"}>${openBadge || ""}</span>`)}
         </a>
         ${staff ? ui.html`
-          <a class="nav-item" data-nav="users" href="#/users">
-            ${ui.icon("users")}<span>${t("nav_users")}</span>
-          </a>
           <a class="nav-item" data-nav="clients" href="#/clients">
             ${ui.icon("user")}<span>${t("nav_clients")}</span>
           </a>
-          <a class="nav-item" data-nav="equipment" href="#/equipment">
-            ${ui.icon("device")}<span>${t("nav_equipment")}</span>
+          <a class="nav-item" data-nav="users" href="#/users">
+            ${ui.icon("users")}<span>${t("nav_users")}</span>
           </a>` : ""}
         ${admin ? ui.html`
           <a class="nav-item" data-nav="settings" href="#/settings">

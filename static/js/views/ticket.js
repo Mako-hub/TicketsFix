@@ -307,7 +307,7 @@ export async function renderTicket(route) {
                 </select>
               ` : (ticket.equipment
                   ? ui.html`<span class="equip-prop">
-                      <a class="equip-tag" href="#/equipment?scan=${encodeURIComponent(ticket.equipment.asset_tag || ticket.equipment.id)}" title="${t("equip_view")}">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</a>
+                      <span class="equip-tag">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</span>
                       <span class="name">${ui.escapeHtml(ticket.equipment.name || "")}</span>
                     </span>`
                   : ui.html`<span class="muted-text">${t("comp_equipment_none")}</span>`)}
