@@ -126,7 +126,7 @@ def create_app() -> FastAPI:
         conn = connect()
         try:
             site_name = get_setting(conn, "site_name", config.APP_NAME)
-            support_email = get_setting(conn, "support_email", "soporte@ticketsfix.app")
+            support_email = get_setting(conn, "support_email", config.SUPPORT_EMAIL)
         finally:
             conn.close()
         demo_mode = os.environ.get("TF_DEMO", "1") != "0"

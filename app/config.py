@@ -22,7 +22,7 @@ VERIFY_HOURS = int(os.environ.get("TF_VERIFY_HOURS", "24"))
 
 # Empresa creada automáticamente al migrar una instalación de una sola empresa.
 DEFAULT_COMPANY_NAME = os.environ.get("TF_DEFAULT_COMPANY_NAME", "MakoTech").strip() or "MakoTech"
-SUPPORT_EMAIL = os.environ.get("TF_SUPPORT_EMAIL", "soporte@ticketsfix.app").strip()
+SUPPORT_EMAIL = os.environ.get("TF_SUPPORT_EMAIL", "service@makotech.ch").strip()
 
 # SMTP real para verificación de email. Sin host, los correos quedan en el outbox.
 SMTP_HOST = os.environ.get("TF_SMTP_HOST", "").strip()

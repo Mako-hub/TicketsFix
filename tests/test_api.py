@@ -357,7 +357,7 @@ def test_admin_users_categories_sla_and_settings(client):
         headers=headers,
         json={
             "site_name": "TicketsFix",
-            "support_email": "soporte@ticketsfix.app",
+            "support_email": "service@makotech.ch",
             "auto_assign": False,
         },
     )
