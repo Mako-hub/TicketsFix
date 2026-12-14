@@ -1,9 +1,24 @@
-/* Equipment / assets view. Staff can view; admin can create, edit and delete. */
+/* Equipment / assets view with barcode + QR support.
+ *
+ * Staff can list and scan; admin can create, edit and delete. Scanning works
+ * with the device camera (native BarcodeDetector or ZXing fallback) and with
+ * USB/Bluetooth keyboard-wedge scanners.
+ */
 
 import { api, apiDelete, apiPatch, apiPost } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
 import { isAdmin } from "../store.js";
+import {
+  cameraSupported,
+  listenHardwareScanner,
+  openScanner,
+  qrSvg,
+  scanUrl,
+} from "../scanner.js";
+import { openTicketComposer } from "./compose.js";
+
+const EAN_RE = /^\d{8,14}$/;
 
 function statusMeta() {
   return {
@@ -19,6 +34,11 @@ function statusBadge(status) {
   return ui.html`<span class="badge ${ui.raw(meta.cls)}">${meta.label}</span>`;
 }
 
+function tagChip(tag) {
+  if (!tag) return "";
+  return ui.html`<span class="equip-tag" title="${t("equip_col_tag")}">${tag}</span>`;
+}
+
 function equipRow(item, admin) {
   const assigned = item.assigned_name
     ? ui.html`
@@ -32,7 +52,10 @@ function equipRow(item, admin) {
     <tr data-equip="${item.id}" data-status="${item.status}">
       <td>
         <div style="min-width:0">
-          <div class="name" style="font-weight:560">${item.name}</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button class="equip-name-btn" data-view-equip="${item.id}">${ui.escapeHtml(item.name)}</button>
+            ${tagChip(item.asset_tag)}
+          </div>
           ${item.serial_number ? ui.html`<div class="muted-text" style="font-size:12px">${item.serial_number}</div>` : ""}
         </div>
       </td>
@@ -41,14 +64,160 @@ function equipRow(item, admin) {
       <td>${assigned}</td>
       <td class="nowrap"><span class="muted-text">${item.purchase_date || "—"}</span></td>
       <td class="nowrap"><span class="muted-text">${item.warranty_until || "—"}</span></td>
-      ${admin ? ui.html`
-        <td class="nowrap" style="text-align:right">
-          <button class="icon-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
-          <button class="icon-btn" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}" style="color:var(--danger)">${ui.icon("trash")}</button>
-        </td>` : ""}
+      <td class="nowrap" style="text-align:right">
+        <button class="icon-btn" data-label-equip="${item.id}" title="${t("equip_label_btn")}" aria-label="${t("equip_label_btn")} ${ui.escapeHtml(item.name)}">${ui.icon("qr")}</button>
+        ${admin ? ui.html`
+          <button class="icon-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${ui.escapeHtml(item.name)}">${ui.icon("edit")}</button>
+          <button class="icon-btn" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${ui.escapeHtml(item.name)}" style="color:var(--danger)">${ui.icon("trash")}</button>` : ""}
+      </td>
     </tr>
   `;
 }
+
+/* ------------------------------------------------------------------ etiquetas */
+
+function labelCard(item) {
+  const code = item.asset_tag || `ID-${item.id}`;
+  return ui.html`
+    <div class="label-card">
+      <div class="label-qr">${ui.raw(qrSvg(scanUrl(code), { cellSize: 4, margin: 1 }))}</div>
+      <div class="label-meta">
+        <span class="equip-tag">${code}</span>
+        <strong>${ui.escapeHtml(item.name)}</strong>
+        ${item.serial_number ? ui.html`<small>${item.serial_number}</small>` : ""}
+        ${item.category ? ui.html`<small class="muted-text">${item.category}</small>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function printLabels(items) {
+  if (!items.length) return;
+  const win = window.open("", "_blank", "width=900,height=720");
+  if (!win) {
+    ui.toast(t("equip_print_blocked"), "error");
+    return;
+  }
+  const cards = items
+    .map((item) => {
+      const code = item.asset_tag || `ID-${item.id}`;
+      return `<div class="label">
+        <div class="qr">${qrSvg(scanUrl(code), { cellSize: 4, margin: 1 })}</div>
+        <div class="meta">
+          <div class="tag">${code}</div>
+          <div class="name">${ui.escapeHtml(item.name)}</div>
+          ${item.serial_number ? `<div class="serial">${ui.escapeHtml(item.serial_number)}</div>` : ""}
+          ${item.company ? `<div class="serial">${ui.escapeHtml(item.company)}</div>` : ""}
+        </div>
+      </div>`;
+    })
+    .join("");
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8">
+    <title>${t("equip_label_title")} · TicketsFix</title>
+    <style>
+      *{box-sizing:border-box}
+      body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:14mm}
+      .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}
+      .label{display:flex;gap:4mm;align-items:center;border:1px solid #d9d9e3;border-radius:4mm;padding:4mm;break-inside:avoid}
+      .qr svg{display:block;width:26mm;height:26mm}
+      .tag{font:600 9pt ui-monospace,monospace;letter-spacing:.06em;color:#4b4b63}
+      .name{font-size:11pt;font-weight:650;line-height:1.25;margin-top:1mm}
+      .serial{font-size:8.5pt;color:#6b6b80;margin-top:.8mm}
+      @media print{body{padding:8mm}.grid{gap:6mm}}
+    </style></head><body><div class="grid">${cards}</div></body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 400);
+}
+
+function openLabelModal(item) {
+  ui.openModal({
+    title: t("equip_label_title"),
+    subtitle: item.name,
+    size: "modal-sm",
+    body: ui.html`
+      <div class="label-preview">${labelCard(item)}</div>
+      <p class="hint" style="margin-top:12px">${t("equip_label_hint")}</p>
+    `,
+    footer: ui.html`
+      <button class="btn" data-cancel>${t("common_cancel")}</button>
+      <button class="btn btn-primary" id="print-label">${ui.icon("print")} ${t("equip_print")}</button>
+    `,
+    onMount(root, close) {
+      root.querySelector("[data-cancel]").addEventListener("click", close);
+      root.querySelector("#print-label").addEventListener("click", () => printLabels([item]));
+    },
+  });
+}
+
+/* --------------------------------------------------------------- ficha equipo */
+
+function detailRow(label, value) {
+  return ui.html`
+    <div class="equip-detail-row">
+      <span class="equip-detail-label">${label}</span>
+      <span class="equip-detail-value">${value || "—"}</span>
+    </div>
+  `;
+}
+
+function openEquipDetail(item, { users, admin, onChanged }) {
+  const assigned = item.assigned_name
+    ? `${item.assigned_name}${item.assigned_email ? ` · ${item.assigned_email}` : ""}`
+    : t("equip_unassigned");
+
+  const modal = ui.openModal({
+    title: t("equip_detail_title"),
+    subtitle: item.name,
+    size: "modal-lg",
+    body: ui.html`
+      <div class="equip-detail-head">
+        <div>
+          <h3 class="equip-detail-name">${item.name}</h3>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+            ${tagChip(item.asset_tag)}
+            ${statusBadge(item.status)}
+            <span class="muted-text" style="font-size:12px">${t("equip_tickets_open", { n: item.tickets_count || 0 })}</span>
+          </div>
+        </div>
+      </div>
+      <div class="equip-detail-grid">
+        ${detailRow(t("equip_col_category"), item.category)}
+        ${detailRow(t("equip_field_serial"), item.serial_number)}
+        ${detailRow(t("equip_field_barcode"), item.barcode)}
+        ${detailRow(t("equip_col_assigned"), assigned)}
+        ${detailRow(t("equip_col_purchase"), item.purchase_date)}
+        ${detailRow(t("equip_col_warranty"), item.warranty_until)}
+      </div>
+      ${item.notes ? ui.html`<div class="equip-detail-notes"><p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("equip_field_notes")}</p><p style="margin:0;white-space:pre-wrap">${item.notes}</p></div>` : ""}
+    `,
+    footer: ui.html`
+      <button class="btn" data-cancel>${t("common_close")}</button>
+      <button class="btn" id="detail-label">${ui.icon("qr")} ${t("equip_label_btn")}</button>
+      <button class="btn" id="detail-ticket">${ui.icon("ticket")} ${t("equip_open_ticket")}</button>
+      ${admin ? ui.html`<button class="btn btn-primary" id="detail-edit">${ui.icon("edit")} ${t("common_edit")}</button>` : ""}
+    `,
+    onMount(root, close) {
+      root.querySelector("[data-cancel]").addEventListener("click", close);
+      root.querySelector("#detail-label").addEventListener("click", () => openLabelModal(item));
+      root.querySelector("#detail-ticket").addEventListener("click", () => {
+        close();
+        openTicketComposer(null, {
+          equipmentId: item.id,
+          equipmentLabel: `${item.asset_tag ? `${item.asset_tag} · ` : ""}${item.name}`,
+          subject: `${item.name}${item.asset_tag ? ` (${item.asset_tag})` : ""}`,
+        });
+      });
+      root.querySelector("#detail-edit")?.addEventListener("click", () => {
+        close();
+        openEquipModal({ item, users, onSaved: onChanged });
+      });
+    },
+  });
+  return modal;
+}
+
+/* ------------------------------------------------------------- alta / edición */
 
 function equipForm(item, users) {
   const currentStatus = item?.status || "active";
@@ -61,8 +230,21 @@ function equipForm(item, users) {
           <input class="input" id="equip-name" maxlength="100" value="${item?.name || ""}" required>
         </div>
         <div class="field">
+          <label for="equip-tag">${t("equip_field_tag")}</label>
+          <input class="input" id="equip-tag" maxlength="40" value="${item?.asset_tag || ""}" placeholder="${t("equip_tag_ph")}">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
           <label for="equip-serial">${t("equip_field_serial")}</label>
-          <input class="input" id="equip-serial" type="text" maxlength="100" value="${item?.serial_number || ""}" placeholder="${t("equip_serial_ph")}">
+          <div class="scan-field">
+            <input class="input" id="equip-serial" type="text" maxlength="100" value="${item?.serial_number || ""}" placeholder="${t("equip_serial_ph")}">
+            <button type="button" class="btn btn-icon-scan" id="scan-serial" title="${t("equip_scan_btn")}" aria-label="${t("equip_scan_btn")}">${ui.icon("camera")}</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="equip-barcode">${t("equip_field_barcode")}</label>
+          <input class="input" id="equip-barcode" type="text" maxlength="40" value="${item?.barcode || ""}" placeholder="${t("equip_barcode_ph")}">
         </div>
       </div>
       <div class="field-row">
@@ -108,13 +290,31 @@ function equipForm(item, users) {
   `;
 }
 
-function openEquipModal({ item = null, users = [], onSaved }) {
+function openEquipModal({ item = null, initial = null, users = [], notice = null, onSaved }) {
   const isNew = !item;
+  const seed = item || initial || null;
+  const suggested = notice?.suggestion;
+  const body = ui.html`
+    ${notice ? ui.html`<div class="equip-notice" role="status">
+      <p>${notice.message}</p>
+      ${suggested
+        ? ui.html`<p class="equip-notice-suggest"><strong>${ui.escapeHtml(suggested.name)}</strong>${
+            suggested.brand ? ui.html` · <span>${ui.escapeHtml(suggested.brand)}</span>` : ""
+          }${suggested.category ? ui.html` · <span>${ui.escapeHtml(suggested.category)}</span>` : ""}</p>`
+        : ""}
+      ${notice.code ? ui.html`<div class="equip-notice-actions">
+        <code class="equip-notice-code">${ui.escapeHtml(notice.code)}</code>
+        <button type="button" class="btn btn-sm" id="notice-web">${ui.icon("globe")} ${t("equip_lookup_web")}</button>
+      </div>` : ""}
+    </div>` : ""}
+    ${equipForm(seed, users)}
+  `;
+
   const modal = ui.openModal({
     title: isNew ? t("equip_modal_new_title") : t("equip_modal_edit_title"),
     subtitle: isNew ? t("equip_modal_new_sub") : item.name,
     size: "modal-lg",
-    body: equipForm(item, users),
+    body,
     footer: ui.html`
       <button class="btn" data-cancel>${t("common_cancel")}</button>
       <button class="btn btn-primary" id="save-equip">${isNew ? t("equip_create_btn") : t("common_save_changes")}</button>
@@ -122,20 +322,50 @@ function openEquipModal({ item = null, users = [], onSaved }) {
     onMount(root, close) {
       const form = root.querySelector("#equip-form");
       const error = root.querySelector("#equip-error");
+      const tagInput = form.querySelector("#equip-tag");
+      const nameInput = form.querySelector("#equip-name");
+      const serialInput = form.querySelector("#equip-serial");
+      const barcodeInput = form.querySelector("#equip-barcode");
+
       const showError = (msg) => {
         error.querySelector("span").textContent = msg;
         error.classList.add("show");
       };
+
+      const applyCode = (code) => {
+        if (!code) return;
+        if (EAN_RE.test(code) && !barcodeInput.value.trim()) barcodeInput.value = code;
+        else if (!serialInput.value.trim()) serialInput.value = code;
+        else serialInput.value = code;
+      };
+
       root.querySelector("[data-cancel]").addEventListener("click", close);
+      root.querySelector("#notice-web")?.addEventListener("click", () => {
+        window.open(
+          `https://duckduckgo.com/?q=${encodeURIComponent(notice.code)}`,
+          "_blank",
+          "noopener,noreferrer"
+        );
+      });
+
+      root.querySelector("#scan-serial")?.addEventListener("click", async () => {
+        const code = await openScanner();
+        if (!code) return;
+        applyCode(code);
+        if (!nameInput.value.trim()) nameInput.focus();
+        if (tagInput && !tagInput.value.trim() && /^EQ-/i.test(code)) tagInput.value = code.toUpperCase();
+      });
 
       root.querySelector("#save-equip").addEventListener("click", async () => {
         error.classList.remove("show");
-        const name = form.querySelector("#equip-name").value.trim();
+        const name = nameInput.value.trim();
         if (name.length < 2) return showError(t("usr_err_name"));
 
         const payload = {
           name,
-          serial_number: form.querySelector("#equip-serial").value.trim() || null,
+          asset_tag: tagInput.value.trim() || null,
+          serial_number: serialInput.value.trim() || null,
+          barcode: barcodeInput.value.trim() || null,
           category: form.querySelector("#equip-category").value.trim() || null,
           status: form.querySelector("#equip-status").value,
           assigned_to: form.querySelector("#equip-assigned").value
@@ -160,6 +390,8 @@ function openEquipModal({ item = null, users = [], onSaved }) {
   return modal;
 }
 
+/* --------------------------------------------------------------------- vista */
+
 export async function renderEquipment(route) {
   const admin = isAdmin();
   const statusFilter = route.query?.status || "";
@@ -183,6 +415,9 @@ export async function renderEquipment(route) {
     retired: items.filter((i) => i.status === "retired").length,
   };
 
+  const refresh = () => window.dispatchEvent(new Event("tf:refresh"));
+  const findItem = (id) => items.find((i) => String(i.id) === String(id));
+
   const html = ui.html`
     <div class="page-head">
       <div>
@@ -191,6 +426,8 @@ export async function renderEquipment(route) {
         <p class="page-sub">${t("equip_sub")}</p>
       </div>
       <div class="page-actions">
+        ${cameraSupported() ? ui.html`<button class="btn" id="scan-equip">${ui.icon("camera")} ${t("equip_scan_btn")}</button>` : ""}
+        ${items.length ? ui.html`<button class="btn" id="print-all-labels">${ui.icon("print")} ${t("equip_labels_all")}</button>` : ""}
         ${admin ? ui.html`<button class="btn btn-primary" id="new-equip">${ui.icon("plus")} ${t("equip_new_btn")}</button>` : ""}
       </div>
     </div>
@@ -228,6 +465,7 @@ export async function renderEquipment(route) {
           ${ui.options(statusMeta(), statusFilter, { includeEmpty: t("equip_all_statuses") })}
         </select>
         <div class="toolbar-spacer"></div>
+        <span class="equip-scanner-hint" title="${t("equip_scan_mode")}">${ui.icon("qr")} ${t("equip_scan_mode")}</span>
         <span class="muted-text" id="equip-count">${items.length}</span>
       </div>
       <div style="overflow-x:auto">
@@ -242,7 +480,7 @@ export async function renderEquipment(route) {
                   <th>${t("equip_col_assigned")}</th>
                   <th>${t("equip_col_purchase")}</th>
                   <th>${t("equip_col_warranty")}</th>
-                  ${admin ? ui.html`<th style="text-align:right">${t("common_actions")}</th>` : ""}
+                  <th style="text-align:right">${t("common_actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -278,27 +516,83 @@ export async function renderEquipment(route) {
       searchInput?.addEventListener("input", ui.debounce(applyFilters, 380));
       statusSelect?.addEventListener("change", applyFilters);
 
-      const openNew = () =>
-        openEquipModal({ users, onSaved: () => window.dispatchEvent(new Event("tf:refresh")) });
+      const openNew = () => openEquipModal({ users, onSaved: refresh });
       view.querySelector("#new-equip")?.addEventListener("click", openNew);
       view.querySelector("#empty-new-equip")?.addEventListener("click", openNew);
 
+      view.querySelector("#print-all-labels")?.addEventListener("click", () => {
+        printLabels(items);
+      });
+
+      const handleCode = async (rawCode) => {
+        const code = String(rawCode || "").trim();
+        if (!code) return;
+        let result;
+        try {
+          result = await api(`/equipment/lookup?code=${encodeURIComponent(code)}`);
+        } catch (err) {
+          ui.toast(err?.message || t("err_unexpected"), "error");
+          return;
+        }
+        if (result.equipment) {
+          ui.toast(t("equip_scan_found", { tag: result.equipment.asset_tag || code }));
+          openEquipDetail(result.equipment, {
+            users,
+            admin,
+            onChanged: refresh,
+          });
+          return;
+        }
+        const suggestion = result.suggestion;
+        const prefill = {
+          name: suggestion?.name || "",
+          category: suggestion?.category || null,
+          barcode: EAN_RE.test(code) ? code : null,
+          serial_number: EAN_RE.test(code) ? null : code,
+        };
+        ui.toast(t("equip_lookup_not_found"), "info");
+        if (!admin) return;
+        openEquipModal({
+          initial: { ...prefill, name: prefill.name || "" },
+          users,
+          notice: {
+            message: suggestion ? t("equip_lookup_suggestion") : t("equip_lookup_not_found"),
+            code,
+            suggestion,
+          },
+          onSaved: refresh,
+        });
+      };
+
+      view.querySelector("#scan-equip")?.addEventListener("click", async () => {
+        const code = await openScanner();
+        if (code) handleCode(code);
+      });
+
+      view.querySelectorAll("[data-view-equip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = findItem(btn.dataset.viewEquip);
+          if (item) openEquipDetail(item, { users, admin, onChanged: refresh });
+        });
+      });
+
+      view.querySelectorAll("[data-label-equip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = findItem(btn.dataset.labelEquip);
+          if (item) openLabelModal(item);
+        });
+      });
+
       view.querySelectorAll("[data-edit-equip]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const item = items.find((i) => String(i.id) === btn.dataset.editEquip);
-          if (item) {
-            openEquipModal({
-              item,
-              users,
-              onSaved: () => window.dispatchEvent(new Event("tf:refresh")),
-            });
-          }
+          const item = findItem(btn.dataset.editEquip);
+          if (item) openEquipModal({ item, users, onSaved: refresh });
         });
       });
 
       view.querySelectorAll("[data-delete-equip]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          const item = items.find((i) => String(i.id) === btn.dataset.deleteEquip);
+          const item = findItem(btn.dataset.deleteEquip);
           if (!item) return;
           const ok = await ui.confirmDialog({
             title: t("common_delete"),
@@ -310,12 +604,31 @@ export async function renderEquipment(route) {
           try {
             await apiDelete(`/equipment/${item.id}`);
             ui.toast(t("td_changes_saved"));
-            window.dispatchEvent(new Event("tf:refresh"));
+            refresh();
           } catch (err) {
             ui.toast(err.message || t("err_unexpected"), "error");
           }
         });
       });
+
+      // Pistola USB/Bluetooth: escucha global, solo activa en esta vista.
+      window.__tfEquipScanOff?.();
+      window.__tfEquipScanOff = listenHardwareScanner((code) => {
+        if (!window.location.hash.startsWith("#/equipment")) return;
+        if (document.querySelector(".modal-backdrop")) return;
+        handleCode(code);
+      });
+
+      // Enlace QR: #/equipment?scan=EQ-00001
+      const pendingScan = route.query?.scan;
+      if (pendingScan) {
+        const clean = new URLSearchParams();
+        if (statusFilter) clean.set("status", statusFilter);
+        if (search) clean.set("q", search);
+        const qs = clean.toString();
+        window.history.replaceState(null, "", `#/equipment${qs ? `?${qs}` : ""}`);
+        handleCode(pendingScan);
+      }
     },
   };
 }

@@ -128,6 +128,20 @@ def next_ticket_ref(conn: sqlite3.Connection, company_id: int) -> str:
     return f"TCK-{seq:05d}"
 
 
+def next_equipment_tag(conn: sqlite3.Connection, company_id: int) -> str:
+    """Genera la siguiente etiqueta EQ-00001 independiente para esta empresa."""
+    conn.execute(
+        "UPDATE companies SET equipment_seq = equipment_seq + 1 WHERE id = ?",
+        (company_id,),
+    )
+    seq = int(
+        conn.execute(
+            "SELECT equipment_seq FROM companies WHERE id = ?", (company_id,)
+        ).fetchone()[0]
+    )
+    return f"EQ-{seq:05d}"
+
+
 def first_company_id(conn: sqlite3.Connection) -> int:
     row = conn.execute("SELECT id FROM companies ORDER BY id LIMIT 1").fetchone()
     if row is None:

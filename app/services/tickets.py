@@ -349,6 +349,19 @@ def _validate_category(
         raise HTTPException(status_code=400, detail="Categoría no válida")
 
 
+def _validate_equipment(
+    conn: sqlite3.Connection, company_id: int, equipment_id: int | None
+) -> None:
+    if equipment_id is None:
+        return
+    row = conn.execute(
+        "SELECT id FROM equipment WHERE id = ? AND company_id = ?",
+        (equipment_id, company_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Equipo no válido")
+
+
 def _validate_assignee(
     conn: sqlite3.Connection, company_id: int, assignee_id: int | None
 ) -> None:
@@ -460,6 +473,7 @@ def create_ticket(
     if assignee_id is not None and actor["role"] == "requester":
         raise HTTPException(status_code=403, detail="No puedes asignar responsables")
     _validate_category(conn, company_id, data.category_id)
+    _validate_equipment(conn, company_id, data.equipment_id)
     _validate_assignee(conn, company_id, assignee_id)
     if assignee_id is None and get_setting(conn, "auto_assign", company_id=company_id) == "1":
         assignee_id = pick_assignee(conn, company_id)
@@ -472,9 +486,9 @@ def create_ticket(
         ref = tenants.next_ticket_ref(conn, company_id)
         cur = conn.execute(
             "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
-            "source, category_id, requester_id, assignee_id, created_at, updated_at, "
-            "last_activity_at, response_due_at, resolution_due_at, tags_cache) "
-            "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
+            "source, category_id, equipment_id, requester_id, assignee_id, created_at, "
+            "updated_at, last_activity_at, response_due_at, resolution_due_at, tags_cache) "
+            "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
             (
                 company_id,
                 ref,
@@ -483,6 +497,7 @@ def create_ticket(
                 data.priority,
                 data.source,
                 data.category_id,
+                data.equipment_id,
                 actor["id"],
                 assignee_id,
                 now_s,
@@ -600,6 +615,8 @@ def update_ticket(
     _validate_category(
         conn, company_id, data.category_id if "category_id" in provided else None
     )
+    if "equipment_id" in provided:
+        _validate_equipment(conn, company_id, data.equipment_id)
     if "assignee_id" in provided:
         _validate_assignee(conn, company_id, data.assignee_id)
 
@@ -640,6 +657,8 @@ def update_ticket(
             params.extend([response_due, resolution_due])
     if "category_id" in provided:
         change("category_id", current["category_id"], data.category_id)
+    if "equipment_id" in provided:
+        change("equipment_id", current["equipment_id"], data.equipment_id)
     if "assignee_id" in provided:
         change("assignee_id", current["assignee_id"], data.assignee_id)
     if "tags" in provided and data.tags is not None:

@@ -1,11 +1,11 @@
 /* "New ticket" modal shared by dashboard and list views. */
 
-import { apiPost } from "../api.js";
+import { api, apiPost } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
 import { state, isStaff, loadMeta } from "../store.js";
 
-export async function openTicketComposer(onCreated) {
+export async function openTicketComposer(onCreated, options = {}) {
   if (!state.meta) {
     try {
       await loadMeta();
@@ -17,6 +17,9 @@ export async function openTicketComposer(onCreated) {
   const staff = isStaff();
   const categories = meta.categories || [];
   const agents = meta.agents || [];
+  const equipmentChoices = staff
+    ? (await api("/equipment").catch(() => ({ items: [] }))).items || []
+    : [];
 
   const body = ui.html`
     <form id="ticket-form" class="settings-form" style="max-width:none">
@@ -46,6 +49,15 @@ export async function openTicketComposer(onCreated) {
       </div>
       ${staff ? ui.html`
         <div class="field-row">
+          <div class="field">
+            <label for="tk-equipment">${t("comp_equipment")}</label>
+            <select class="select" id="tk-equipment" name="equipment_id">
+              <option value="">${t("comp_equipment_none")}</option>
+              ${equipmentChoices.map((eq) => ui.html`<option value="${eq.id}"${ui.raw(
+                String(eq.id) === String(options.equipmentId || "") ? " selected" : ""
+              )}>${eq.asset_tag ? `${eq.asset_tag} · ` : ""}${eq.name}</option>`)}
+            </select>
+          </div>
           <div class="field">
             <label for="tk-assignee">${t("tk_assignee_fallback")}</label>
             <select class="select" id="tk-assignee" name="assignee_id">
@@ -83,7 +95,9 @@ export async function openTicketComposer(onCreated) {
       const error = root.querySelector("#tk-error");
       const submit = root.querySelector("#tk-submit");
       const subject = root.querySelector("#tk-subject");
+      if (options.subject && !subject.value) subject.value = options.subject;
       subject.focus();
+      subject.select();
 
       const showError = (message) => {
         error.querySelector("span").textContent = message;
@@ -116,6 +130,7 @@ export async function openTicketComposer(onCreated) {
         if (staff) {
           payload.assignee_id = form.assignee_id?.value ? Number(form.assignee_id.value) : null;
           payload.source = form.source?.value || "web";
+          payload.equipment_id = form.equipment_id?.value ? Number(form.equipment_id.value) : null;
         }
         if (payload.subject.length < 3) return showError(t("comp_err_subject"));
         if (!payload.description) return showError(t("comp_err_desc"));

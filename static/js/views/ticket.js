@@ -265,6 +265,17 @@ export async function renderTicket(route) {
             </span>
           </div>
 
+          ${ticket.equipment ? ui.html`
+          <div class="prop">
+            <span class="prop-label">${ui.icon("device")}${t("tk_equipment")}</span>
+            <span class="prop-value">
+              <span class="equip-prop">
+                <a class="equip-tag" href="#/equipment?scan=${encodeURIComponent(ticket.equipment.asset_tag || ticket.equipment.id)}" title="${t("equip_view")}">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</a>
+                <span class="name">${ui.escapeHtml(ticket.equipment.name || "")}</span>
+              </span>
+            </span>
+          </div>` : ""}
+
           <div class="prop">
             <span class="prop-label">${ui.icon("tag")}${t("comp_tags")}</span>
             <span class="prop-value">

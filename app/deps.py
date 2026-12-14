@@ -82,7 +82,7 @@ SuperAdmin = Annotated[dict, Depends(superadmin_user)]
 
 TICKET_SELECT = """
 SELECT t.id, t.company_id, t.ref, t.subject, t.description, t.status, t.priority, t.source,
-       t.category_id, t.requester_id, t.assignee_id,
+       t.category_id, t.requester_id, t.assignee_id, t.equipment_id,
        t.created_at, t.updated_at, t.last_activity_at,
        t.first_response_at, t.resolved_at, t.closed_at,
        t.response_due_at, t.resolution_due_at,
@@ -90,11 +90,14 @@ SELECT t.id, t.company_id, t.ref, t.subject, t.description, t.status, t.priority
        r.name AS requester_name, r.email AS requester_email,
        r.avatar_color AS requester_color,
        a.name AS assignee_name, a.email AS assignee_email,
-       a.avatar_color AS assignee_color
+       a.avatar_color AS assignee_color,
+       e.name AS equipment_name, e.asset_tag AS equipment_tag,
+       e.serial_number AS equipment_serial
 FROM tickets t
 LEFT JOIN categories c ON c.id = t.category_id
 JOIN users r ON r.id = t.requester_id
 LEFT JOIN users a ON a.id = t.assignee_id
+LEFT JOIN equipment e ON e.id = t.equipment_id
 """
 
 

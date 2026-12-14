@@ -22,7 +22,13 @@ export function getCsrf() {
 }
 
 function describeError(data, status) {
-  if (data && typeof data.detail === "string") return data.detail;
+  if (data && typeof data.detail === "string") {
+    if (data.detail.startsWith("err_")) {
+      const translated = t(data.detail);
+      if (translated !== data.detail) return translated;
+    }
+    return data.detail;
+  }
   if (data && Array.isArray(data.detail)) {
     return data.detail
       .map((item) => {

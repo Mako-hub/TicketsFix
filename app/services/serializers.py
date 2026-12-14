@@ -46,6 +46,16 @@ def ticket_summary(
         ),
         "requester": user_ref(row, "requester"),
         "assignee": user_ref(row, "assignee"),
+        "equipment": (
+            {
+                "id": row["equipment_id"],
+                "name": row.get("equipment_name"),
+                "asset_tag": row.get("equipment_tag"),
+                "serial_number": row.get("equipment_serial"),
+            }
+            if row.get("equipment_id")
+            else None
+        ),
         "tags": tags,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],

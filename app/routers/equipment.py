@@ -1,15 +1,28 @@
-"""Equipment endpoints (scoped per company, admin-only mutations)."""
+"""Equipment endpoints (scoped per company, admin-only mutations).
+
+Incluye el lector de códigos: búsqueda interna por etiqueta de activo, número de
+serie o código de barras, y sugerencia externa desde las bases abiertas de
+Open Food/Products/Beauty Facts cuando el código no está en el inventario.
+"""
 
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
-from datetime import datetime, timezone
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from fastapi import APIRouter, HTTPException
 
 from app import config, security
-from app.deps import AdminUser, CurrentUser, Db, StaffUser
+from app.deps import AdminUser, Db, StaffUser
 from app.models import EquipmentIn, EquipmentUpdateIn
+from app.services import tenants
 
 router = APIRouter(prefix="/api", tags=["equipment"])
 
@@ -22,11 +35,27 @@ EQUIP_STATUS_LABELS = {
 
 STATUS_ORDER = {"active": 0, "in_repair": 1, "lost": 2, "retired": 3}
 
+# --- bases abiertas (sin clave) -------------------------------------------
+FACTS_SOURCES = (
+    "https://world.openproductsfacts.org/api/v2/product/{code}.json",
+    "https://world.openfoodfacts.org/api/v2/product/{code}.json",
+    "https://world.openbeautyfacts.org/api/v2/product/{code}.json",
+)
+FACTS_FIELDS = "product_name,product_name_es,generic_name,brands,categories,image_small_url"
+FACTS_UA = f"TicketsFix/1.0 ({config.PUBLIC_URL})"
+
+_lookup_cache: dict[str, tuple[float, dict | None]] = {}
+_lookup_lock = threading.Lock()
+LOOKUP_TTL = 3600
+
 
 def _serialize_equipment(row: sqlite3.Row) -> dict:
+    keys = row.keys()
     return {
         "id": row["id"],
         "company_id": row["company_id"],
+        "asset_tag": row["asset_tag"] if "asset_tag" in keys else None,
+        "barcode": row["barcode"] if "barcode" in keys else None,
         "name": row["name"],
         "serial_number": row["serial_number"],
         "purchase_date": row["purchase_date"],
@@ -38,19 +67,139 @@ def _serialize_equipment(row: sqlite3.Row) -> dict:
         "assigned_email": row["assigned_email"],
         "category": row["category"],
         "notes": row["notes"],
+        "tickets_count": row["tickets_count"] if "tickets_count" in keys else 0,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
 
 
 EQUIPMENT_SELECT = """
-SELECT e.id, e.company_id, e.name, e.serial_number, e.purchase_date,
-       e.warranty_until, e.status, e.assigned_to, e.category, e.notes,
-       e.created_at, e.updated_at,
-       u.name AS assigned_name, u.email AS assigned_email
+SELECT e.id, e.company_id, e.asset_tag, e.barcode, e.name, e.serial_number,
+       e.purchase_date, e.warranty_until, e.status, e.assigned_to, e.category,
+       e.notes, e.created_at, e.updated_at,
+       u.name AS assigned_name, u.email AS assigned_email,
+       (SELECT COUNT(*) FROM tickets t WHERE t.equipment_id = e.id
+         AND t.status IN ('open', 'in_progress', 'waiting')) AS tickets_count
 FROM equipment e
 LEFT JOIN users u ON u.id = e.assigned_to
 """
+
+
+def _clean_code(raw: str) -> str:
+    """Extrae el código de un texto escaneado (etiqueta, serial o URL del QR)."""
+    code = (raw or "").strip()
+    if not code:
+        return ""
+    if "://" in code or "#" in code or "?" in code:
+        target = code.split("#", 1)[1] if "#" in code else code
+        parsed = urllib.parse.urlparse(target if target.startswith("/") else "/" + target)
+        query = urllib.parse.parse_qs(parsed.query)
+        for key in ("scan", "code", "tag"):
+            if query.get(key):
+                code = query[key][0]
+                break
+        else:
+            tail = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+            if tail:
+                code = tail
+    return code.strip()[:120]
+
+
+def _normalize_tag(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    tag = raw.strip().upper().replace(" ", "-")[:40]
+    return tag or None
+
+
+def _tag_taken(db: sqlite3.Connection, company_id: int, tag: str | None, skip_id: int | None = None) -> bool:
+    if not tag:
+        return False
+    row = db.execute(
+        "SELECT id FROM equipment WHERE company_id = ? AND UPPER(asset_tag) = ?",
+        (company_id, tag),
+    ).fetchone()
+    return bool(row and int(row["id"]) != (skip_id or 0))
+
+
+def _find_equipment(db: sqlite3.Connection, company_id: int, code: str) -> sqlite3.Row | None:
+    return db.execute(
+        EQUIPMENT_SELECT
+        + " WHERE e.company_id = ? AND (UPPER(e.asset_tag) = UPPER(?)"
+        " OR LOWER(e.serial_number) = LOWER(?) OR e.barcode = ?)"
+        " ORDER BY e.id LIMIT 1",
+        (company_id, code, code, code),
+    ).fetchone()
+
+
+def _suggestion_from_payload(code: str, payload: dict) -> dict | None:
+    product = payload.get("product") or {}
+    name = (
+        product.get("product_name_es")
+        or product.get("product_name")
+        or product.get("generic_name")
+        or ""
+    ).strip()
+    if not name:
+        return None
+    brand = (product.get("brands") or "").split(",")[0].strip()
+    categories = (product.get("categories") or "").split(",")
+    # Solo anteponemos la marca cuando aporta y no está ya en el nombre.
+    short_brand = re.split(r"[\s/]+", brand)[0] if brand else ""
+    label = name
+    if short_brand and len(short_brand) <= 20 and short_brand.lower() not in name.lower():
+        label = f"{short_brand} {name}"
+    return {
+        "code": code,
+        "name": label[:100],
+        "brand": brand[:60],
+        "category": (categories[0].strip() if categories and categories[0].strip() else "")[:60],
+        "image_url": product.get("image_small_url") or None,
+        "source": "openfacts",
+    }
+
+
+def _fetch_facts(template: str, code: str) -> dict | None:
+    url = template.format(code=code) + "?" + urllib.parse.urlencode({"fields": FACTS_FIELDS})
+    request = urllib.request.Request(url, headers={"User-Agent": FACTS_UA})
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return _suggestion_from_payload(code, payload)
+
+
+def _facts_lookup(code: str) -> dict | None:
+    """Consulta las bases abiertas Facts en paralelo. Devuelve sugerencia o None."""
+    if not re.fullmatch(r"\d{8,14}", code):
+        return None
+    now = time.time()
+    with _lookup_lock:
+        cached = _lookup_cache.get(code)
+        if cached and now - cached[0] < LOOKUP_TTL:
+            return cached[1]
+
+    suggestion: dict | None = None
+    pool = ThreadPoolExecutor(max_workers=len(FACTS_SOURCES))
+    try:
+        pending = {
+            pool.submit(_fetch_facts, template, code): index
+            for index, template in enumerate(FACTS_SOURCES)
+        }
+        for future in as_completed(pending):
+            result = future.result()
+            if result:
+                suggestion = result
+                break
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+    with _lookup_lock:
+        _lookup_cache[code] = (now, suggestion)
+    return suggestion
 
 
 @router.get("/equipment")
@@ -66,15 +215,38 @@ def list_equipment(user: StaffUser, db: Db, status: str | None = None, q: str | 
         like = f"%{escaped}%"
         where.append(
             "(e.name LIKE ? ESCAPE '\\' OR e.serial_number LIKE ? ESCAPE '\\' "
-            "OR e.category LIKE ? ESCAPE '\\')"
+            "OR e.category LIKE ? ESCAPE '\\' OR e.asset_tag LIKE ? ESCAPE '\\' "
+            "OR e.barcode LIKE ? ESCAPE '\\')"
         )
-        params.extend([like, like, like])
+        params.extend([like, like, like, like, like])
     clause = " WHERE " + " AND ".join(where)
     rows = db.execute(
         EQUIPMENT_SELECT + clause + " ORDER BY e.name COLLATE NOCASE",
         params,
     ).fetchall()
     return {"items": [_serialize_equipment(row) for row in rows]}
+
+
+@router.get("/equipment/lookup")
+def lookup_equipment(user: StaffUser, db: Db, code: str) -> dict:
+    """Busca un código escaneado: primero el inventario, luego bases abiertas."""
+    cleaned = _clean_code(code)
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Código vacío")
+    row = _find_equipment(db, user["company_id"], cleaned)
+    if row is not None:
+        return {
+            "code": cleaned,
+            "match": "inventory",
+            "equipment": _serialize_equipment(row),
+            "suggestion": None,
+        }
+    return {
+        "code": cleaned,
+        "match": "none",
+        "equipment": None,
+        "suggestion": _facts_lookup(cleaned),
+    }
 
 
 @router.get("/equipment/{equipment_id}")
@@ -99,13 +271,23 @@ def create_equipment(payload: EquipmentIn, admin: AdminUser, db: Db) -> dict:
         ).fetchone()
         if owner is None:
             raise HTTPException(status_code=400, detail="El usuario asignado no existe o no está activo")
+
+    tag = _normalize_tag(payload.asset_tag)
+    if _tag_taken(db, company_id, tag):
+        raise HTTPException(status_code=400, detail="err_equip_tag_dup")
+
     with db:
+        if not tag:
+            tag = tenants.next_equipment_tag(db, company_id)
         cur = db.execute(
-            "INSERT INTO equipment (company_id, name, serial_number, purchase_date, "
-            "warranty_until, status, assigned_to, category, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO equipment (company_id, asset_tag, barcode, name, serial_number, "
+            "purchase_date, warranty_until, status, assigned_to, category, notes, "
+            "created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 company_id,
+                tag,
+                payload.barcode,
                 payload.name,
                 payload.serial_number,
                 payload.purchase_date,
@@ -150,6 +332,7 @@ def update_equipment(
     mapping = {
         "name": lambda v: v,
         "serial_number": lambda v: v,
+        "barcode": lambda v: v,
         "purchase_date": lambda v: v,
         "warranty_until": lambda v: v,
         "status": lambda v: v,
@@ -161,6 +344,13 @@ def update_equipment(
         if field in provided:
             updates.append(f"{field} = ?")
             params.append(transform(getattr(payload, field)))
+
+    if "asset_tag" in provided:
+        tag = _normalize_tag(payload.asset_tag)
+        if tag and _tag_taken(db, company_id, tag, skip_id=equipment_id):
+            raise HTTPException(status_code=400, detail="err_equip_tag_dup")
+        updates.append("asset_tag = ?")
+        params.append(tag)
 
     if not updates:
         raise HTTPException(status_code=400, detail="No hay campos para actualizar")

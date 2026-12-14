@@ -11,9 +11,10 @@ CREATE TABLE IF NOT EXISTS companies (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
     slug       TEXT NOT NULL UNIQUE,
-    is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    ticket_seq INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
+    is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    ticket_seq    INTEGER NOT NULL DEFAULT 0,
+    equipment_seq INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     source               TEXT NOT NULL DEFAULT 'web'
                          CHECK (source IN ('web', 'email', 'phone', 'chat')),
     category_id          INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    equipment_id         INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
     requester_id         INTEGER NOT NULL REFERENCES users(id),
     assignee_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at           TEXT NOT NULL,
@@ -206,6 +208,8 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS equipment (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id    INTEGER NOT NULL REFERENCES companies(id),
+    asset_tag     TEXT,
+    barcode       TEXT,
     name          TEXT NOT NULL,
     serial_number TEXT,
     purchase_date TEXT,
@@ -221,3 +225,6 @@ CREATE TABLE IF NOT EXISTS equipment (
 CREATE INDEX IF NOT EXISTS idx_equipment_company ON equipment(company_id);
 CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to);
 CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status);
+-- Los índices sobre columnas añadidas en migraciones (idx_equipment_tag,
+-- idx_tickets_equipment) los crea app/db.py:_migrate(), para que una base
+-- antigua sin esas columnas no rompa el executescript inicial.

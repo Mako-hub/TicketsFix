@@ -109,6 +109,7 @@ class TicketCreateIn(BaseModel):
     description: str = Field(min_length=1, max_length=20000)
     priority: Priority = "normal"
     category_id: int | None = None
+    equipment_id: int | None = None
     assignee_id: int | None = None
     tags: list[str] = Field(default_factory=list)
     source: Source = "web"
@@ -130,6 +131,7 @@ class TicketUpdateIn(BaseModel):
     status: Status | None = None
     priority: Priority | None = None
     category_id: int | None = None
+    equipment_id: int | None = None
     assignee_id: int | None = None
     tags: list[str] | None = None
     source: Source | None = None
@@ -299,6 +301,8 @@ EquipmentStatus = Literal["active", "in_repair", "retired", "lost"]
 
 class EquipmentIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
+    asset_tag: str | None = Field(default=None, max_length=40)
+    barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
     purchase_date: str | None = None
     warranty_until: str | None = None
@@ -317,7 +321,7 @@ class EquipmentIn(BaseModel):
             return None
         return value
 
-    @field_validator("serial_number")
+    @field_validator("asset_tag", "barcode", "serial_number")
     @classmethod
     def _strip_serial(cls, value: str | None) -> str | None:
         if value is None:
@@ -330,6 +334,8 @@ class EquipmentIn(BaseModel):
 
 class EquipmentUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=100)
+    asset_tag: str | None = Field(default=None, max_length=40)
+    barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
     purchase_date: str | None = None
     warranty_until: str | None = None
@@ -338,7 +344,7 @@ class EquipmentUpdateIn(BaseModel):
     category: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=1000)
 
-    @field_validator("name", "category", "notes", "serial_number")
+    @field_validator("name", "category", "notes", "asset_tag", "barcode", "serial_number")
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         if value is None:

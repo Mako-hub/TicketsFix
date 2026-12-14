@@ -1469,6 +1469,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .modal {
   width: 100%;
   max-width: 560px;
+  max-height: calc(100vh - 10vh - 24px);
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -1486,7 +1489,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .modal-head-text { flex: 1; }
 .modal-title { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
 .modal-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-.modal-body { padding: 6px 22px 20px; display: flex; flex-direction: column; gap: 15px; }
+.modal-body {
+  padding: 6px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
 .modal-foot {
   display: flex;
   align-items: center;
@@ -2097,4 +2109,189 @@ body.modal-open { overflow: hidden; }
   .pagination { justify-content: center; }
   .toast-root { left: 12px; right: 12px; bottom: 12px; }
   .toast { max-width: none; width: 100%; }
+}
+
+/* --------------------------------------------------- equipamiento / escáner */
+
+.equip-tag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); border-color: var(--primary); }
+
+.equip-name-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 560;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.equip-name-btn:hover { color: var(--primary-strong); text-decoration: underline; }
+
+.equip-prop { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.equip-prop .name { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+
+.equip-scanner-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.equip-scanner-hint .icon { width: 14px; height: 14px; }
+
+.scan-field { position: relative; display: flex; gap: 8px; align-items: center; }
+.scan-field .input { flex: 1; min-width: 0; }
+.btn-icon-scan {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.equip-notice {
+  border: 1px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+}
+.equip-notice p { margin: 0; }
+.equip-notice-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.equip-detail-head { display: flex; justify-content: space-between; gap: 12px; }
+.equip-detail-name { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.equip-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 18px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.equip-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  min-width: 0;
+}
+.equip-detail-label { color: var(--muted); white-space: nowrap; }
+.equip-detail-value { color: var(--ink); text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.equip-detail-notes {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+/* etiqueta QR */
+.label-preview { display: flex; justify-content: center; padding: 8px 0; }
+.label-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  color: #101828;
+  max-width: 360px;
+}
+.label-qr svg { display: block; width: 104px; height: 104px; }
+.label-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.label-card .label-meta strong { font-size: 13.5px; font-weight: 620; line-height: 1.25; overflow-wrap: anywhere; color: #101828; }
+.label-card .label-meta small { font-size: 11.5px; color: #667085; }
+.label-card .equip-tag { background: #f1f3f9; color: #344054; border-color: #e7e9f2; }
+
+/* cámara */
+.scan-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0b0b12;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-frame {
+  position: absolute;
+  inset: 14% 12%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  box-shadow: 0 0 0 100vmax rgba(8, 8, 16, 0.45);
+  pointer-events: none;
+}
+.scan-frame::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  animation: scan-line 2.2s ease-in-out infinite;
+}
+@keyframes scan-line {
+  0%, 100% { transform: translateY(-42px); opacity: 0.35; }
+  50% { transform: translateY(42px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-frame::after { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .equip-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .equip-detail-value { text-align: left; }
+  .equip-scanner-hint { display: none; }
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop { padding: 3vh 10px 20px; }
+  .modal-foot { flex-wrap: wrap; padding: 12px 16px; }
+  .modal-foot .btn { flex: 1 1 auto; justify-content: center; min-width: 0; }
+  .modal-body { padding: 6px 16px 16px; }
+  .modal-head { padding: 16px 16px 12px; }
+  .label-card { max-width: 100%; }
+  .label-qr svg { width: 88px; height: 88px; }
+}
+
+.equip-notice-suggest { margin-top: 6px !important; font-weight: 500; }
+.equip-notice-suggest span { font-weight: 400; opacity: 0.85; }
+.equip-notice-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-2);
+  align-self: center;
 }

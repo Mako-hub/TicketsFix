@@ -355,7 +355,63 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status)")
 
-        conn.execute("PRAGMA user_version = 5")
+        # ---- lector de códigos: etiqueta de activo + vínculo con tickets --
+        _add_column(conn, "companies", "equipment_seq", "INTEGER NOT NULL DEFAULT 0")
+        _add_column(conn, "equipment", "asset_tag", "TEXT")
+        _add_column(conn, "equipment", "barcode", "TEXT")
+        _add_column(
+            conn,
+            "tickets",
+            "equipment_id",
+            "INTEGER REFERENCES equipment(id) ON DELETE SET NULL",
+        )
+
+        # Rellenar etiquetas EQ-00001 en equipos creados antes del lector.
+        for crow in conn.execute("SELECT id FROM companies ORDER BY id").fetchall():
+            cid = int(crow["id"])
+            pending = conn.execute(
+                "SELECT id FROM equipment WHERE company_id = ? "
+                "AND (asset_tag IS NULL OR TRIM(asset_tag) = '') ORDER BY id",
+                (cid,),
+            ).fetchall()
+            if not pending:
+                continue
+            max_tag = conn.execute(
+                "SELECT MAX(CAST(SUBSTR(UPPER(asset_tag), 4) AS INTEGER)) AS n "
+                "FROM equipment WHERE company_id = ? AND UPPER(asset_tag) LIKE 'EQ-%'",
+                (cid,),
+            ).fetchone()["n"]
+            seq = int(
+                conn.execute(
+                    "SELECT equipment_seq FROM companies WHERE id = ?", (cid,)
+                ).fetchone()[0]
+                or 0
+            )
+            total = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM equipment WHERE company_id = ?", (cid,)
+                ).fetchone()[0]
+            )
+            seq = max(seq, int(max_tag or 0), total)
+            for row in pending:
+                seq += 1
+                conn.execute(
+                    "UPDATE equipment SET asset_tag = ? WHERE id = ?",
+                    (f"EQ-{seq:05d}", row["id"]),
+                )
+            conn.execute(
+                "UPDATE companies SET equipment_seq = ? WHERE id = ?", (seq, cid)
+            )
+
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_equipment_tag "
+            "ON equipment(company_id, asset_tag)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tickets_equipment ON tickets(equipment_id)"
+        )
+
+        conn.execute("PRAGMA user_version = 6")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")
