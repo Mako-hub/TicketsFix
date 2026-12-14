@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Role = Literal["admin", "agent", "requester"]
 Status = Literal["open", "in_progress", "waiting", "resolved", "closed"]
@@ -109,6 +109,7 @@ class TicketCreateIn(BaseModel):
     description: str = Field(min_length=1, max_length=20000)
     priority: Priority = "normal"
     category_id: int | None = None
+    client_id: int | None = None
     equipment_id: int | None = None
     assignee_id: int | None = None
     tags: list[str] = Field(default_factory=list)
@@ -131,6 +132,7 @@ class TicketUpdateIn(BaseModel):
     status: Status | None = None
     priority: Priority | None = None
     category_id: int | None = None
+    client_id: int | None = None
     equipment_id: int | None = None
     assignee_id: int | None = None
     tags: list[str] | None = None
@@ -294,62 +296,132 @@ class CompanyUpdateIn(BaseModel):
         return value
 
 
-# ---- Equipamiento -----------------------------------------------------------
+# ---- Clientes (persona o empresa atendida por el técnico) ------------------
+
+class ClientIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    contact_name: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+    address: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("name", "contact_name", "phone", "address", "notes")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        if not value:
+            return None
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if not value:
+            return None
+        if "@" not in value or "." not in value.split("@", 1)[1]:
+            raise ValueError("Email no válido")
+        return value
+
+
+class ClientUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    contact_name: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+    address: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("name", "contact_name", "phone", "address", "notes")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        return value or None
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if not value:
+            return None
+        if "@" not in value or "." not in value.split("@", 1)[1]:
+            raise ValueError("Email no válido")
+        return value
+
+
+# ---- Equipos del cliente ----------------------------------------------------
 
 EquipmentStatus = Literal["active", "in_repair", "retired", "lost"]
+EquipmentKind = Literal[
+    "laptop", "desktop", "printer", "scanner", "monitor", "server",
+    "network", "phone", "other",
+]
 
 
 class EquipmentIn(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
+    client_id: int | None = None
+    name: str | None = Field(default=None, max_length=100)
+    kind: EquipmentKind | None = None
+    brand: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=60)
     asset_tag: str | None = Field(default=None, max_length=40)
     barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
     purchase_date: str | None = None
     warranty_until: str | None = None
     status: EquipmentStatus = "active"
-    assigned_to: int | None = None
-    category: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=1000)
 
-    @field_validator("name", "category", "notes")
+    @field_validator("name", "brand", "model", "notes")
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        value = value.strip()
-        if not value:
-            return None
-        return value
+        value = " ".join(value.split())
+        return value or None
 
     @field_validator("asset_tag", "barcode", "serial_number")
     @classmethod
-    def _strip_serial(cls, value: str | None) -> str | None:
+    def _strip_code(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        value = value.strip()
-        if not value:
-            return None
-        return value
+        return value.strip() or None
+
+    @model_validator(mode="after")
+    def _has_label(self):
+        if not (self.name or self.brand or self.model or self.kind):
+            raise ValueError("Indica al menos el tipo o la marca del equipo")
+        return self
 
 
 class EquipmentUpdateIn(BaseModel):
-    name: str | None = Field(default=None, min_length=2, max_length=100)
+    client_id: int | None = None
+    name: str | None = Field(default=None, max_length=100)
+    kind: EquipmentKind | None = None
+    brand: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=60)
     asset_tag: str | None = Field(default=None, max_length=40)
     barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
     purchase_date: str | None = None
     warranty_until: str | None = None
     status: EquipmentStatus | None = None
-    assigned_to: int | None = None
-    category: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=1000)
 
-    @field_validator("name", "category", "notes", "asset_tag", "barcode", "serial_number")
+    @field_validator("name", "brand", "model", "notes", "asset_tag", "barcode", "serial_number")
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         if value is None:
             return None
         value = value.strip()
-        if not value:
-            return None
-        return value
+        return value or None
+

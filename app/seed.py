@@ -31,6 +31,60 @@ CATEGORIES = [
     ("Consulta general", "Dudas comerciales y de uso", "#0ea5e9", 5),
 ]
 
+
+# Clientes del taller: personas o empresas con equipos informáticos.
+# requester_email enlaza la ficha con una cuenta del portal cuando existe.
+CLIENTS = [
+    {
+        "name": "Clínica Dental Sonrisa",
+        "contact_name": "Dra. Marta Vidal",
+        "phone": "+34 611 223 344",
+        "email": "carla@clinicasonrisa.es",
+        "address": "Av. Diagonal 220, Barcelona",
+        "requester_email": "cliente@ticketsfix.app",
+        "notes": "Dos consultas y recepción. Prioridad alta en horario de citas.",
+    },
+    {
+        "name": "Nimbus Studio",
+        "contact_name": "Luis Ortega",
+        "phone": "+34 622 334 455",
+        "email": "luis@nimbus.io",
+        "address": "Carrer de Pallars 108, Barcelona",
+        "requester_email": "luis@nimbus.io",
+        "notes": "Estudio de diseño. Trabajan con archivos grandes.",
+    },
+    {
+        "name": "Vertex Legal",
+        "contact_name": "Elena Vidal",
+        "phone": "+34 633 445 566",
+        "email": "elena@vertex.dev",
+        "address": "Calle Serrano 41, Madrid",
+        "requester_email": "elena@vertex.dev",
+        "notes": "Despacho jurídico. Equipos con cifrado de disco.",
+    },
+    {
+        "name": "Lumen Café",
+        "contact_name": "Marcos Rey",
+        "phone": "+34 644 556 677",
+        "email": "marcos@lumen.co",
+        "address": "Rúa do Franco 12, Santiago",
+        "requester_email": "marcos@lumen.co",
+        "notes": "Local con TPV y red wifi para clientes.",
+    },
+]
+
+EQUIPMENT = [
+    ("Clínica Dental Sonrisa", "Recepción · HP ProDesk", "desktop", "HP", "ProDesk 400 G9", "SN-HP400-1182"),
+    ("Clínica Dental Sonrisa", "Impresora etiquetas", "printer", "Zebra", "ZD220", "SN-ZD220-4410"),
+    ("Clínica Dental Sonrisa", "Escáner intraoral", "scanner", "Medit", "i700", "SN-MEDIT-7781"),
+    ("Nimbus Studio", "MacBook Pro de Luis", "laptop", "Apple", "MacBook Pro 14 M3", "SN-APPLE-9931"),
+    ("Nimbus Studio", "Monitor Dell 27", "monitor", "Dell", "U2723QE", "SN-DELL-2255"),
+    ("Vertex Legal", "Portátil Elena", "laptop", "Lenovo", "ThinkPad T14", "SN-LEN-6612"),
+    ("Vertex Legal", "Servidor de expedientes", "server", "Dell", "PowerEdge T150", "SN-DELL-8890"),
+    ("Lumen Café", "TPV mostrador", "desktop", "Epson", "TM-T20III", "SN-EPSON-3345"),
+    ("Lumen Café", "Router wifi", "network", "Ubiquiti", "UniFi U6-LR", "SN-UBI-5521"),
+]
+
 POLICIES = {
     "urgent": ("Urgente", 30, 240),
     "high": ("Alta", 120, 1440),
@@ -40,7 +94,7 @@ POLICIES = {
 
 TICKETS = [
     {
-        "subject": "No puedo iniciar sesión con SSO",
+        "subject": "No puedo iniciar sesión con SSO", "equipment": "Recepción · HP ProDesk",
         "description": "Desde esta mañana el botón de SSO devuelve un error genérico. He probado en Chrome y Firefox y ocurre lo mismo. El acceso con contraseña sí funciona.",
         "priority": "high", "category": "Técnico", "requester": 3, "assignee": 1,
         "status": "in_progress", "age": 0.4, "tags": ["acceso", "sso"],
@@ -79,7 +133,7 @@ TICKETS = [
         ],
     },
     {
-        "subject": "Error 500 al subir un archivo de 8 MB",
+        "subject": "Error 500 al subir un archivo de 8 MB", "equipment": "MacBook Pro de Luis",
         "description": "Al adjuntar un PDF de 8 MB en un ticket, la subida falla con error 500. Con archivos pequeños funciona.",
         "priority": "high", "category": "Técnico", "requester": 3, "assignee": 2,
         "status": "in_progress", "age": 0.55, "tags": ["bug", "adjuntos"],
@@ -113,7 +167,7 @@ TICKETS = [
         "thread": [],
     },
     {
-        "subject": "El tablero no actualiza en tiempo real",
+        "subject": "El tablero no actualiza en tiempo real", "equipment": "Monitor Dell 27",
         "description": "Los contadores del dashboard se quedan congelados hasta que recargo manualmente la página. Ocurre desde la última actualización.",
         "priority": "normal", "category": "Técnico", "requester": 3, "assignee": 1,
         "status": "waiting", "age": 1.5, "tags": ["dashboard", "bug"],
@@ -237,7 +291,7 @@ TICKETS = [
         ],
     },
     {
-        "subject": "Adjunto corrupto al descargar",
+        "subject": "Adjunto corrupto al descargar", "equipment": "Portátil Elena",
         "description": "Un PDF que subimos la semana pasada se descarga con 0 bytes. El resto de adjuntos está bien.",
         "priority": "high", "category": "Técnico", "requester": 4, "assignee": 2,
         "status": "resolved", "age": 11.0, "tags": ["adjuntos", "bug"],
@@ -381,6 +435,53 @@ def seed_demo() -> None:
             admin_id = user_ids["admin@ticketsfix.app"]
             sofia_id = user_ids["sofia@ticketsfix.app"]
 
+            client_ids: dict[str, int] = {}
+            client_by_requester: dict[str, int] = {}
+            for spec in CLIENTS:
+                requester_id = user_ids.get(spec["requester_email"])
+                cur = conn.execute(
+                    "INSERT INTO clients (company_id, name, contact_name, phone, email, "
+                    "address, notes, requester_id, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        company_id,
+                        spec["name"],
+                        spec["contact_name"],
+                        spec["phone"],
+                        spec["email"],
+                        spec["address"],
+                        spec["notes"],
+                        requester_id,
+                        created_iso,
+                        created_iso,
+                    ),
+                )
+                client_ids[spec["name"]] = int(cur.lastrowid)
+                if requester_id:
+                    client_by_requester[spec["requester_email"]] = int(cur.lastrowid)
+
+            equipment_ids: dict[str, int] = {}
+            for client_name, name, kind, brand, model, serial in EQUIPMENT:
+                tag = tenants.next_equipment_tag(conn, company_id)
+                cur = conn.execute(
+                    "INSERT INTO equipment (company_id, client_id, asset_tag, name, kind, "
+                    "brand, model, serial_number, status, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+                    (
+                        company_id,
+                        client_ids[client_name],
+                        tag,
+                        name,
+                        kind,
+                        brand,
+                        model,
+                        serial,
+                        created_iso,
+                        created_iso,
+                    ),
+                )
+                equipment_ids[name] = int(cur.lastrowid)
+
             notif_sources: list[tuple[int, str, int, str]] = []
             tag_cache: dict[str, int] = {}
 
@@ -398,11 +499,13 @@ def seed_demo() -> None:
                 resolution_due = created + timedelta(minutes=resolution_min)
 
                 ref = tenants.next_ticket_ref(conn, company_id)
+                client_id = client_by_requester.get(requester_email)
+                equipment_id = equipment_ids.get(spec.get("equipment") or "")
                 cur = conn.execute(
                     "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
-                    "source, category_id, requester_id, assignee_id, created_at, "
-                    "updated_at, last_activity_at, response_due_at, resolution_due_at, "
-                    "tags_cache) VALUES (?, ?, ?, ?, ?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
+                    "source, category_id, client_id, equipment_id, requester_id, assignee_id, "
+                    "created_at, updated_at, last_activity_at, response_due_at, resolution_due_at, "
+                    "tags_cache) VALUES (?, ?, ?, ?, ?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
                     (
                         company_id,
                         ref,
@@ -411,6 +514,8 @@ def seed_demo() -> None:
                         spec["status"],
                         spec["priority"],
                         category_ids[spec["category"]],
+                        client_id,
+                        equipment_id,
                         requester_id,
                         assignee_id,
                         iso(created),

@@ -46,12 +46,27 @@ def ticket_summary(
         ),
         "requester": user_ref(row, "requester"),
         "assignee": user_ref(row, "assignee"),
+        "client": (
+            {
+                "id": row.get("client_id"),
+                "name": row.get("client_name"),
+                "contact_name": row.get("client_contact"),
+                "phone": row.get("client_phone"),
+                "email": row.get("client_email"),
+            }
+            if row.get("client_id")
+            else None
+        ),
         "equipment": (
             {
                 "id": row["equipment_id"],
                 "name": row.get("equipment_name"),
                 "asset_tag": row.get("equipment_tag"),
+                "kind": row.get("equipment_kind"),
+                "brand": row.get("equipment_brand"),
+                "model": row.get("equipment_model"),
                 "serial_number": row.get("equipment_serial"),
+                "client_id": row.get("equipment_client_id"),
             }
             if row.get("equipment_id")
             else None

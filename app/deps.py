@@ -82,7 +82,7 @@ SuperAdmin = Annotated[dict, Depends(superadmin_user)]
 
 TICKET_SELECT = """
 SELECT t.id, t.company_id, t.ref, t.subject, t.description, t.status, t.priority, t.source,
-       t.category_id, t.requester_id, t.assignee_id, t.equipment_id,
+       t.category_id, t.client_id, t.requester_id, t.assignee_id, t.equipment_id,
        t.created_at, t.updated_at, t.last_activity_at,
        t.first_response_at, t.resolved_at, t.closed_at,
        t.response_due_at, t.resolution_due_at,
@@ -91,12 +91,17 @@ SELECT t.id, t.company_id, t.ref, t.subject, t.description, t.status, t.priority
        r.avatar_color AS requester_color,
        a.name AS assignee_name, a.email AS assignee_email,
        a.avatar_color AS assignee_color,
+       cl.name AS client_name, cl.contact_name AS client_contact,
+       cl.phone AS client_phone, cl.email AS client_email,
        e.name AS equipment_name, e.asset_tag AS equipment_tag,
-       e.serial_number AS equipment_serial
+       e.kind AS equipment_kind, e.brand AS equipment_brand,
+       e.model AS equipment_model, e.serial_number AS equipment_serial,
+       e.client_id AS equipment_client_id
 FROM tickets t
 LEFT JOIN categories c ON c.id = t.category_id
 JOIN users r ON r.id = t.requester_id
 LEFT JOIN users a ON a.id = t.assignee_id
+LEFT JOIN clients cl ON cl.id = t.client_id
 LEFT JOIN equipment e ON e.id = t.equipment_id
 """
 
@@ -110,8 +115,16 @@ def load_ticket(db: sqlite3.Connection, ticket_id: int, user: dict) -> sqlite3.R
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Ticket no encontrado")
-    if user["role"] == "requester" and row["requester_id"] != user["id"]:
-        raise HTTPException(status_code=404, detail="Ticket no encontrado")
+    if user["role"] == "requester":
+        own_client = db.execute(
+            "SELECT id FROM clients WHERE company_id = ? AND requester_id = ?",
+            (user["company_id"], user["id"]),
+        ).fetchone()
+        allowed = row["requester_id"] == user["id"] or (
+            own_client is not None and row["client_id"] == own_client["id"]
+        )
+        if not allowed:
+            raise HTTPException(status_code=404, detail="Ticket no encontrado")
     return row
 
 

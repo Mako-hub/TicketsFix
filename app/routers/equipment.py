@@ -1,8 +1,10 @@
-"""Equipment endpoints (scoped per company, admin-only mutations).
+"""Equipos de los clientes (hardware que el técnico repara o mantiene).
 
-Incluye el lector de códigos: búsqueda interna por etiqueta de activo, número de
-serie o código de barras, y sugerencia externa desde las bases abiertas de
-Open Food/Products/Beauty Facts cuando el código no está en el inventario.
+Cada equipo pertenece a un cliente de la empresa; el técnico los crea desde el
+ticket o desde el listado. Incluye lector de códigos: búsqueda interna por
+etiqueta, número de serie o código de barras, y sugerencia externa desde las
+bases abiertas de Open Food/Products/Beauty Facts cuando el código no está en
+el inventario.
 """
 
 from __future__ import annotations
@@ -20,8 +22,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from fastapi import APIRouter, HTTPException
 
 from app import config, security
-from app.deps import AdminUser, Db, StaffUser
+from app.deps import CurrentUser, Db
 from app.models import EquipmentIn, EquipmentUpdateIn
+from app.services import clients as clients_service
 from app.services import tenants
 
 router = APIRouter(prefix="/api", tags=["equipment"])
@@ -31,6 +34,18 @@ EQUIP_STATUS_LABELS = {
     "in_repair": "En reparación",
     "retired": "Retirado",
     "lost": "Perdido",
+}
+
+KIND_LABELS = {
+    "laptop": "Portátil",
+    "desktop": "Sobremesa",
+    "printer": "Impresora",
+    "scanner": "Escáner",
+    "monitor": "Monitor",
+    "server": "Servidor",
+    "network": "Red",
+    "phone": "Móvil",
+    "other": "Otro",
 }
 
 STATUS_ORDER = {"active": 0, "in_repair": 1, "lost": 2, "retired": 3}
@@ -54,34 +69,43 @@ def _serialize_equipment(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"],
         "company_id": row["company_id"],
+        "client_id": row["client_id"] if "client_id" in keys else None,
+        "client_name": row["client_name"] if "client_name" in keys else None,
+        "client_contact": row["client_contact"] if "client_contact" in keys else None,
+        "client_phone": row["client_phone"] if "client_phone" in keys else None,
+        "client_email": row["client_email"] if "client_email" in keys else None,
         "asset_tag": row["asset_tag"] if "asset_tag" in keys else None,
         "barcode": row["barcode"] if "barcode" in keys else None,
         "name": row["name"],
+        "kind": row["kind"] if "kind" in keys else None,
+        "kind_label": KIND_LABELS.get(row["kind"], row["kind"]) if "kind" in keys else None,
+        "brand": row["brand"] if "brand" in keys else None,
+        "model": row["model"] if "model" in keys else None,
         "serial_number": row["serial_number"],
         "purchase_date": row["purchase_date"],
         "warranty_until": row["warranty_until"],
         "status": row["status"],
         "status_label": EQUIP_STATUS_LABELS.get(row["status"], row["status"]),
-        "assigned_to": row["assigned_to"],
-        "assigned_name": row["assigned_name"],
-        "assigned_email": row["assigned_email"],
-        "category": row["category"],
         "notes": row["notes"],
         "tickets_count": row["tickets_count"] if "tickets_count" in keys else 0,
+        "last_ticket_at": row["last_ticket_at"] if "last_ticket_at" in keys else None,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
 
 
 EQUIPMENT_SELECT = """
-SELECT e.id, e.company_id, e.asset_tag, e.barcode, e.name, e.serial_number,
-       e.purchase_date, e.warranty_until, e.status, e.assigned_to, e.category,
-       e.notes, e.created_at, e.updated_at,
-       u.name AS assigned_name, u.email AS assigned_email,
+SELECT e.id, e.company_id, e.client_id, e.asset_tag, e.barcode, e.name, e.kind,
+       e.brand, e.model, e.serial_number, e.purchase_date, e.warranty_until,
+       e.status, e.notes, e.created_at, e.updated_at,
+       c.name AS client_name, c.contact_name AS client_contact,
+       c.phone AS client_phone, c.email AS client_email,
        (SELECT COUNT(*) FROM tickets t WHERE t.equipment_id = e.id
-         AND t.status IN ('open', 'in_progress', 'waiting')) AS tickets_count
+         AND t.status IN ('open', 'in_progress', 'waiting')) AS tickets_count,
+       (SELECT MAX(t.last_activity_at) FROM tickets t WHERE t.equipment_id = e.id)
+         AS last_ticket_at
 FROM equipment e
-LEFT JOIN users u ON u.id = e.assigned_to
+LEFT JOIN clients c ON c.id = e.client_id
 """
 
 
@@ -112,7 +136,9 @@ def _normalize_tag(raw: str | None) -> str | None:
     return tag or None
 
 
-def _tag_taken(db: sqlite3.Connection, company_id: int, tag: str | None, skip_id: int | None = None) -> bool:
+def _tag_taken(
+    db: sqlite3.Connection, company_id: int, tag: str | None, skip_id: int | None = None
+) -> bool:
     if not tag:
         return False
     row = db.execute(
@@ -122,14 +148,52 @@ def _tag_taken(db: sqlite3.Connection, company_id: int, tag: str | None, skip_id
     return bool(row and int(row["id"]) != (skip_id or 0))
 
 
-def _find_equipment(db: sqlite3.Connection, company_id: int, code: str) -> sqlite3.Row | None:
+def _find_equipment(
+    db: sqlite3.Connection, company_id: int, code: str, client_id: int | None = None
+) -> sqlite3.Row | None:
+    extra, extra_params = _scope_clause({"role": "requester"}, client_id)
     return db.execute(
         EQUIPMENT_SELECT
         + " WHERE e.company_id = ? AND (UPPER(e.asset_tag) = UPPER(?)"
         " OR LOWER(e.serial_number) = LOWER(?) OR e.barcode = ?)"
-        " ORDER BY e.id LIMIT 1",
-        (company_id, code, code, code),
+        + extra
+        + " ORDER BY e.id LIMIT 1",
+        (company_id, code, code, code, *extra_params),
     ).fetchone()
+
+
+def _validate_client(db: sqlite3.Connection, company_id: int, client_id: int) -> sqlite3.Row:
+    return clients_service.load_client(db, company_id, client_id)
+
+def _requester_client_id(db: sqlite3.Connection, user: dict) -> int | None:
+    """Devuelve el cliente propio del usuario del portal (sin crearlo en GET)."""
+    if user["role"] in ("admin", "agent"):
+        return None
+    row = db.execute(
+        "SELECT id FROM clients WHERE company_id = ? AND requester_id = ?",
+        (user["company_id"], user["id"]),
+    ).fetchone()
+    return int(row["id"]) if row else -1
+
+
+def _scope_clause(user: dict, client_scope: int | None, alias: str = "e") -> tuple[str, list]:
+    if client_scope is None:
+        return "", []
+    return f" AND {alias}.client_id = ?", [client_scope]
+
+
+
+def _display_name(
+    kind: str | None, brand: str | None, model: str | None, name: str | None
+) -> str:
+    if name:
+        return name[:100]
+    label = " ".join(part for part in (brand, model) if part)
+    if label:
+        return label[:100]
+    if kind:
+        return KIND_LABELS.get(kind, kind)[:100]
+    return "Equipo"
 
 
 def _suggestion_from_payload(code: str, payload: dict) -> dict | None:
@@ -203,22 +267,36 @@ def _facts_lookup(code: str) -> dict | None:
 
 
 @router.get("/equipment")
-def list_equipment(user: StaffUser, db: Db, status: str | None = None, q: str | None = None) -> dict:
+def list_equipment(
+    user: CurrentUser,
+    db: Db,
+    status: str | None = None,
+    q: str | None = None,
+    client_id: int | None = None,
+) -> dict:
     company_id = user["company_id"]
     where = ["e.company_id = ?"]
     params: list[object] = [company_id]
+    client_scope = _requester_client_id(db, user)
+    if client_scope is not None:
+        where.append("e.client_id = ?")
+        params.append(client_scope)
+    elif client_id is not None:
+        where.append("e.client_id = ?")
+        params.append(client_id)
     if status and status in ("active", "in_repair", "retired", "lost"):
         where.append("e.status = ?")
         params.append(status)
-    if q:
+    if q and q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{escaped}%"
         where.append(
             "(e.name LIKE ? ESCAPE '\\' OR e.serial_number LIKE ? ESCAPE '\\' "
-            "OR e.category LIKE ? ESCAPE '\\' OR e.asset_tag LIKE ? ESCAPE '\\' "
-            "OR e.barcode LIKE ? ESCAPE '\\')"
+            "OR e.brand LIKE ? ESCAPE '\\' OR e.model LIKE ? ESCAPE '\\' "
+            "OR e.asset_tag LIKE ? ESCAPE '\\' OR e.barcode LIKE ? ESCAPE '\\' "
+            "OR c.name LIKE ? ESCAPE '\\' OR c.contact_name LIKE ? ESCAPE '\\')"
         )
-        params.extend([like, like, like, like, like])
+        params.extend([like] * 8)
     clause = " WHERE " + " AND ".join(where)
     rows = db.execute(
         EQUIPMENT_SELECT + clause + " ORDER BY e.name COLLATE NOCASE",
@@ -228,12 +306,14 @@ def list_equipment(user: StaffUser, db: Db, status: str | None = None, q: str | 
 
 
 @router.get("/equipment/lookup")
-def lookup_equipment(user: StaffUser, db: Db, code: str) -> dict:
-    """Busca un código escaneado: primero el inventario, luego bases abiertas."""
+def lookup_equipment(user: CurrentUser, db: Db, code: str) -> dict:
+    """Busca un código escaneado: primero los equipos del cliente, luego Facts."""
     cleaned = _clean_code(code)
     if not cleaned:
         raise HTTPException(status_code=400, detail="Código vacío")
-    row = _find_equipment(db, user["company_id"], cleaned)
+    row = _find_equipment(
+        db, user["company_id"], cleaned, client_id=_requester_client_id(db, user)
+    )
     if row is not None:
         return {
             "code": cleaned,
@@ -250,10 +330,13 @@ def lookup_equipment(user: StaffUser, db: Db, code: str) -> dict:
 
 
 @router.get("/equipment/{equipment_id}")
-def get_equipment(equipment_id: int, user: StaffUser, db: Db) -> dict:
+def get_equipment(equipment_id: int, user: CurrentUser, db: Db) -> dict:
+    extra, extra_params = _scope_clause(
+        user, _requester_client_id(db, user)
+    )
     row = db.execute(
-        EQUIPMENT_SELECT + " WHERE e.id = ? AND e.company_id = ?",
-        (equipment_id, user["company_id"]),
+        EQUIPMENT_SELECT + " WHERE e.id = ? AND e.company_id = ?" + extra,
+        (equipment_id, user["company_id"], *extra_params),
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
@@ -261,16 +344,22 @@ def get_equipment(equipment_id: int, user: StaffUser, db: Db) -> dict:
 
 
 @router.post("/equipment", status_code=201)
-def create_equipment(payload: EquipmentIn, admin: AdminUser, db: Db) -> dict:
-    company_id = admin["company_id"]
+def create_equipment(payload: EquipmentIn, user: CurrentUser, db: Db) -> dict:
+    company_id = user["company_id"]
+    client_scope = _requester_client_id(db, user)
+    if client_scope is not None:
+        if client_scope < 0:
+            own = clients_service.find_or_create_for_user(db, user)
+            client_scope = int(own["id"])
+        if payload.client_id is not None and int(payload.client_id) != client_scope:
+            raise HTTPException(status_code=403, detail="No puedes usar otro cliente")
+        client_id = client_scope
+    else:
+        if payload.client_id is None:
+            raise HTTPException(status_code=400, detail="Selecciona un cliente")
+        client_id = int(payload.client_id)
+        _validate_client(db, company_id, client_id)
     now = security.now_iso()
-    if payload.assigned_to is not None:
-        owner = db.execute(
-            "SELECT id FROM users WHERE id = ? AND company_id = ? AND is_active = 1",
-            (payload.assigned_to, company_id),
-        ).fetchone()
-        if owner is None:
-            raise HTTPException(status_code=400, detail="El usuario asignado no existe o no está activo")
 
     tag = _normalize_tag(payload.asset_tag)
     if _tag_taken(db, company_id, tag):
@@ -280,66 +369,67 @@ def create_equipment(payload: EquipmentIn, admin: AdminUser, db: Db) -> dict:
         if not tag:
             tag = tenants.next_equipment_tag(db, company_id)
         cur = db.execute(
-            "INSERT INTO equipment (company_id, asset_tag, barcode, name, serial_number, "
-            "purchase_date, warranty_until, status, assigned_to, category, notes, "
-            "created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO equipment (company_id, client_id, asset_tag, barcode, name, kind,"
+            " brand, model, serial_number, purchase_date, warranty_until, status, notes,"
+            " created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 company_id,
+                client_id,
                 tag,
                 payload.barcode,
-                payload.name,
+                _display_name(payload.kind, payload.brand, payload.model, payload.name),
+                payload.kind,
+                payload.brand,
+                payload.model,
                 payload.serial_number,
                 payload.purchase_date,
                 payload.warranty_until,
                 payload.status,
-                payload.assigned_to,
-                payload.category,
                 payload.notes,
                 now,
                 now,
             ),
         )
-    row = db.execute(
-        EQUIPMENT_SELECT + " WHERE e.id = ?", (int(cur.lastrowid),)
-    ).fetchone()
+    row = db.execute(EQUIPMENT_SELECT + " WHERE e.id = ?", (int(cur.lastrowid),)).fetchone()
     return {"equipment": _serialize_equipment(row)}
 
 
 @router.patch("/equipment/{equipment_id}")
 def update_equipment(
-    equipment_id: int, payload: EquipmentUpdateIn, admin: AdminUser, db: Db
+    equipment_id: int, payload: EquipmentUpdateIn, user: CurrentUser, db: Db
 ) -> dict:
-    company_id = admin["company_id"]
-    row = db.execute(
-        "SELECT id FROM equipment WHERE id = ? AND company_id = ?",
-        (equipment_id, company_id),
+    company_id = user["company_id"]
+    client_scope = _requester_client_id(db, user)
+    extra, extra_params = _scope_clause(user, client_scope, alias="equipment")
+    current = db.execute(
+        "SELECT * FROM equipment WHERE id = ? AND company_id = ?" + extra,
+        (equipment_id, company_id, *extra_params),
     ).fetchone()
-    if row is None:
+    if current is None:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
-    if payload.assigned_to is not None:
-        owner = db.execute(
-            "SELECT id FROM users WHERE id = ? AND company_id = ? AND is_active = 1",
-            (payload.assigned_to, company_id),
-        ).fetchone()
-        if owner is None:
-            raise HTTPException(status_code=400, detail="El usuario asignado no existe o no está activo")
+    if payload.client_id is not None:
+        if client_scope is not None and int(payload.client_id) != client_scope:
+            raise HTTPException(status_code=403, detail="No puedes mover el equipo a otro cliente")
+        _validate_client(db, company_id, payload.client_id)
 
     provided = payload.model_fields_set
-    updates: list[str] = []
-    params: list[object] = []
     mapping = {
         "name": lambda v: v,
-        "serial_number": lambda v: v,
+        "kind": lambda v: v,
+        "brand": lambda v: v,
+        "model": lambda v: v,
         "barcode": lambda v: v,
+        "serial_number": lambda v: v,
         "purchase_date": lambda v: v,
         "warranty_until": lambda v: v,
         "status": lambda v: v,
-        "assigned_to": lambda v: v,
-        "category": lambda v: v,
         "notes": lambda v: v,
+        "client_id": lambda v: v,
     }
+    updates: list[str] = []
+    params: list[object] = []
     for field, transform in mapping.items():
         if field in provided:
             updates.append(f"{field} = ?")
@@ -351,6 +441,19 @@ def update_equipment(
             raise HTTPException(status_code=400, detail="err_equip_tag_dup")
         updates.append("asset_tag = ?")
         params.append(tag)
+
+    if {
+        "name",
+        "kind",
+        "brand",
+        "model",
+    } & provided:
+        name = payload.name if "name" in provided else current["name"]
+        kind = payload.kind if "kind" in provided else current["kind"]
+        brand = payload.brand if "brand" in provided else current["brand"]
+        model = payload.model if "model" in provided else current["model"]
+        updates.append("name = ?")
+        params.append(_display_name(kind, brand, model, name))
 
     if not updates:
         raise HTTPException(status_code=400, detail="No hay campos para actualizar")
@@ -373,11 +476,12 @@ def update_equipment(
 
 
 @router.delete("/equipment/{equipment_id}")
-def delete_equipment(equipment_id: int, admin: AdminUser, db: Db) -> dict:
-    company_id = admin["company_id"]
+def delete_equipment(equipment_id: int, user: CurrentUser, db: Db) -> dict:
+    company_id = user["company_id"]
+    extra, extra_params = _scope_clause(user, _requester_client_id(db, user), alias="equipment")
     row = db.execute(
-        "SELECT id FROM equipment WHERE id = ? AND company_id = ?",
-        (equipment_id, company_id),
+        "SELECT id FROM equipment WHERE id = ? AND company_id = ?" + extra,
+        (equipment_id, company_id, *extra_params),
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")

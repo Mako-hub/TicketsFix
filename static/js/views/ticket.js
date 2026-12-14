@@ -30,6 +30,14 @@ function eventLabel(event) {
       return event.new_value
         ? t("ev_category_set", { actor, value: event.new_value })
         : t("ev_category_cleared", { actor });
+    case "client_changed":
+      return event.new_value
+        ? t("ev_client_set", { actor, value: event.new_value })
+        : t("ev_client_cleared", { actor });
+    case "equipment_changed":
+      return event.new_value
+        ? t("ev_equipment_set", { actor, value: event.new_value })
+        : t("ev_equipment_cleared", { actor });
     case "tag_added":
       return t("ev_tag_added", { actor, value: event.new_value });
     case "tag_removed":
@@ -71,6 +79,12 @@ export async function renderTicket(route) {
   const categories = state.meta?.categories || [];
   const agents = state.meta?.agents || [];
   const statusOptions = [ticket.status, ...(TRANSITIONS[ticket.status] || [])];
+  const clients = staff
+    ? (await api("/clients").catch(() => ({ items: [] }))).items || []
+    : [];
+  const clientEquipments = ticket.client
+    ? (await api(`/equipment?client_id=${ticket.client.id}`).catch(() => ({ items: [] }))).items || []
+    : [];
   const slaStateLabels = ui.slaStateMap();
   const slaParts = {
     response: { label: t("td_sla_response"), icon: "message" },
@@ -250,6 +264,22 @@ export async function renderTicket(route) {
           </div>
 
           <div class="prop">
+            <span class="prop-label">${ui.icon("users")}${t("td_client")}</span>
+            <span class="prop-value">
+              ${staff ? ui.html`
+                <select class="select" id="prop-client" aria-label="${t("td_client")}">
+                  <option value="">${t("comp_client_none")}</option>
+                  ${clients.map(
+                    (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === String(ticket.client?.id || "") ? " selected" : "")}>${ui.escapeHtml(client.name)}</option>`
+                  )}
+                </select>
+              ` : (ticket.client
+                  ? ui.html`<span class="name">${ui.escapeHtml(ticket.client.name)}</span>`
+                  : ui.html`<span class="muted-text">${t("td_no_client")}</span>`)}
+            </span>
+          </div>
+
+          <div class="prop">
             <span class="prop-label">${ui.icon("tag")}${t("tk_category_fallback")}</span>
             <span class="prop-value">
               ${staff ? ui.html`
@@ -265,16 +295,24 @@ export async function renderTicket(route) {
             </span>
           </div>
 
-          ${ticket.equipment ? ui.html`
           <div class="prop">
             <span class="prop-label">${ui.icon("device")}${t("tk_equipment")}</span>
             <span class="prop-value">
-              <span class="equip-prop">
-                <a class="equip-tag" href="#/equipment?scan=${encodeURIComponent(ticket.equipment.asset_tag || ticket.equipment.id)}" title="${t("equip_view")}">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</a>
-                <span class="name">${ui.escapeHtml(ticket.equipment.name || "")}</span>
-              </span>
+              ${staff ? ui.html`
+                <select class="select" id="prop-equipment" aria-label="${t("tk_equipment")}"${ticket.client ? "" : " disabled"}>
+                  <option value="">${t("comp_equipment_none")}</option>
+                  ${clientEquipments.map(
+                    (eq) => ui.html`<option value="${eq.id}"${ui.raw(String(eq.id) === String(ticket.equipment?.id || "") ? " selected" : "")}>${eq.asset_tag ? `${eq.asset_tag} · ` : ""}${ui.escapeHtml(eq.name)}</option>`
+                  )}
+                </select>
+              ` : (ticket.equipment
+                  ? ui.html`<span class="equip-prop">
+                      <a class="equip-tag" href="#/equipment?scan=${encodeURIComponent(ticket.equipment.asset_tag || ticket.equipment.id)}" title="${t("equip_view")}">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</a>
+                      <span class="name">${ui.escapeHtml(ticket.equipment.name || "")}</span>
+                    </span>`
+                  : ui.html`<span class="muted-text">${t("comp_equipment_none")}</span>`)}
             </span>
-          </div>` : ""}
+          </div>
 
           <div class="prop">
             <span class="prop-label">${ui.icon("tag")}${t("comp_tags")}</span>
@@ -391,6 +429,21 @@ export async function renderTicket(route) {
         patch(
           { assignee_id: event.target.value ? Number(event.target.value) : null },
           event.target.value ? t("td_assignee_updated") : t("td_assignee_removed")
+        );
+      });
+      view.querySelector("#prop-client")?.addEventListener("change", (event) => {
+        patch(
+          {
+            client_id: event.target.value ? Number(event.target.value) : null,
+            equipment_id: null,
+          },
+          t("td_client_updated")
+        );
+      });
+      view.querySelector("#prop-equipment")?.addEventListener("change", (event) => {
+        patch(
+          { equipment_id: event.target.value ? Number(event.target.value) : null },
+          t("td_equipment_updated")
         );
       });
       view.querySelector("#prop-category")?.addEventListener("change", (event) => {

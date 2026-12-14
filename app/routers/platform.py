@@ -187,6 +187,7 @@ def delete_company(company_id: int, admin: SuperAdmin, db: Db) -> dict:
 
     with db:
         db.execute("DELETE FROM equipment WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM clients WHERE company_id = ?", (company_id,))
         db.execute("DELETE FROM email_outbox WHERE company_id = ?", (company_id,))
         db.execute("DELETE FROM tickets WHERE company_id = ?", (company_id,))
         db.execute("DELETE FROM categories WHERE company_id = ?", (company_id,))

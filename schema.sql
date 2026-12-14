@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     source               TEXT NOT NULL DEFAULT 'web'
                          CHECK (source IN ('web', 'email', 'phone', 'chat')),
     category_id          INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    client_id            INTEGER REFERENCES clients(id) ON DELETE SET NULL,
     equipment_id         INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
     requester_id         INTEGER NOT NULL REFERENCES users(id),
     assignee_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -203,27 +204,47 @@ CREATE TABLE IF NOT EXISTS settings (
     PRIMARY KEY (company_id, key)
 );
 
--- Equipamiento de la empresa (activos, hardware, dispositivos).
--- Cada fila pertenece a una empresa (company_id) y puede asignarse a un usuario.
+-- Clientes del técnico (empresa unipersonal).
+-- El email es opcional: si se informa, el cliente puede recibir avisos y
+-- entrar al portal; si no, queda solo como contacto telefónico.
+CREATE TABLE IF NOT EXISTS clients (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id    INTEGER NOT NULL REFERENCES companies(id),
+    name          TEXT NOT NULL,
+    contact_name  TEXT,
+    phone         TEXT,
+    email         TEXT,
+    address       TEXT,
+    notes         TEXT,
+    requester_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_clients_company ON clients(company_id);
+CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(company_id, name COLLATE NOCASE);
+
+-- Equipos que pertenecen a un cliente (no a la empresa).
 CREATE TABLE IF NOT EXISTS equipment (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id    INTEGER NOT NULL REFERENCES companies(id),
+    client_id     INTEGER REFERENCES clients(id) ON DELETE CASCADE,
     asset_tag     TEXT,
     barcode       TEXT,
     name          TEXT NOT NULL,
+    kind          TEXT,
+    brand         TEXT,
+    model         TEXT,
     serial_number TEXT,
     purchase_date TEXT,
     warranty_until TEXT,
     status        TEXT NOT NULL DEFAULT 'active'
                   CHECK (status IN ('active', 'in_repair', 'retired', 'lost')),
-    assigned_to   INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    category      TEXT,
     notes         TEXT,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_equipment_company ON equipment(company_id);
-CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to);
+-- idx_equipment_client y idx_tickets_client se crean en _migrate()
 CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status);
 -- Los índices sobre columnas añadidas en migraciones (idx_equipment_tag,
 -- idx_tickets_equipment) los crea app/db.py:_migrate(), para que una base

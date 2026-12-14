@@ -1,4 +1,4 @@
-"""Tests for the Equipment module: CRUD, permissions, multi-tenant isolation and cascade delete."""
+"""Tests for the Equipment & Clients modules: CRUD, permissions, and multi-tenant isolation."""
 
 from __future__ import annotations
 
@@ -13,71 +13,104 @@ from tests.test_multitenant import _register_and_verify
 
 def test_equipment_crud_permissions_and_isolation(client):
     admin_headers = login(client, "admin")
-    users_a = client.get("/api/users").json()["items"]
-    agent_a_id = next(u["id"] for u in users_a if u["role"] == "agent")
 
-    # Admin crea un equipo asignado a un agente de su empresa.
-    created = client.post(
+    # 1. Crear un cliente
+    created_cli = client.post(
+        "/api/clients",
+        headers=admin_headers,
+        json={
+            "name": "Taller Mecánico Rueda",
+            "contact_name": "Pedro Rueda",
+            "phone": "+34 600 111 222",
+            "email": "pedro@rueda.es",
+            "notes": "Cliente habitual",
+        },
+    )
+    assert created_cli.status_code == 201, created_cli.text
+    cli = created_cli.json()["client"]
+    assert cli["name"] == "Taller Mecánico Rueda"
+
+    # 2. Admin crea un equipo para ese cliente
+    created_eq = client.post(
         "/api/equipment",
         headers=admin_headers,
         json={
-            "name": "MacBook Pro & Dock",
-            "serial_number": "SN-001",
-            "category": "Laptop",
+            "client_id": cli["id"],
+            "name": "Impresora Facturas",
+            "kind": "printer",
+            "brand": "Epson",
+            "model": "TM-T20III",
+            "serial_number": "SN-EPSON-01",
             "status": "active",
-            "assigned_to": agent_a_id,
             "purchase_date": "2026-01-15",
             "warranty_until": "2029-01-15",
-            "notes": "Equipo principal",
+            "notes": "Junto a la caja",
         },
     )
-    assert created.status_code == 201, created.text
-    equip = created.json()["equipment"]
-    assert equip["name"] == "MacBook Pro & Dock"
-    assert equip["assigned_to"] == agent_a_id
+    assert created_eq.status_code == 201, created_eq.text
+    equip = created_eq.json()["equipment"]
+    assert equip["name"] == "Impresora Facturas"
+    assert equip["client_id"] == cli["id"]
+    assert equip["kind"] == "printer"
 
-    # Agente puede listar y consultar, pero NO crear/editar/borrar.
+    # 3. Agente/empleado puede listar, consultar y crear equipos de clientes
     with TestClient(app) as tc_agent:
         ag_headers = login(tc_agent, "agent")
         assert tc_agent.get("/api/equipment").status_code == 200
         assert tc_agent.get(f"/api/equipment/{equip['id']}").status_code == 200
-        assert tc_agent.post(
-            "/api/equipment", headers=ag_headers, json={"name": "No permitido"}
-        ).status_code == 403
-        assert tc_agent.patch(
-            f"/api/equipment/{equip['id']}", headers=ag_headers, json={"status": "lost"}
-        ).status_code == 403
-        assert tc_agent.delete(
-            f"/api/equipment/{equip['id']}", headers=ag_headers
-        ).status_code == 403
+        # Empleado puede registrar equipo del cliente
+        ag_created = tc_agent.post(
+            "/api/equipment",
+            headers=ag_headers,
+            json={
+                "client_id": cli["id"],
+                "name": "Monitor Mostrador",
+                "kind": "monitor",
+                "brand": "LG",
+            },
+        )
+        assert ag_created.status_code == 201
 
-    # Solicitante no puede acceder al módulo.
+    # 4. Solicitante (cliente con cuenta en portal) solo ve sus propios equipos
     with TestClient(app) as tc_req:
-        login(tc_req, "requester")
-        assert tc_req.get("/api/equipment").status_code == 403
+        req_headers = login(tc_req, "requester")
+        # El endpoint responde 200 pero solo con sus equipos propios (no los de Pedro)
+        req_items = tc_req.get("/api/equipment").json()["items"]
+        assert all(it["client_id"] != cli["id"] for it in req_items)
+        # No puede ver ni editar el equipo de otro cliente
+        assert tc_req.get(f"/api/equipment/{equip['id']}").status_code == 404
+        assert tc_req.patch(
+            f"/api/equipment/{equip['id']}", headers=req_headers, json={"notes": "hack"}
+        ).status_code == 404
 
-    # Empresa B no ve ni puede tocar el equipamiento de Empresa A ni asignar usuarios de A.
+    # 5. Empresa B no ve ni puede tocar clientes ni equipos de Empresa A
     tc_b, headers_b, body_b = _register_and_verify(
         "Equip Co B", "Nora B", "nora@equipb.example", "EquipPass123!"
     )
     try:
+        assert tc_b.get("/api/clients").json()["items"] == []
         assert tc_b.get("/api/equipment").json()["items"] == []
+        assert tc_b.get(f"/api/clients/{cli['id']}").status_code == 404
         assert tc_b.get(f"/api/equipment/{equip['id']}").status_code == 404
-        assert tc_b.patch(
-            f"/api/equipment/{equip['id']}", headers=headers_b, json={"status": "lost"}
-        ).status_code == 404
-        assert tc_b.delete(f"/api/equipment/{equip['id']}", headers=headers_b).status_code == 404
-        assert tc_b.post(
+
+        # Empresa B no puede asignar su equipo a un cliente de Empresa A
+        bad = tc_b.post(
             "/api/equipment",
             headers=headers_b,
-            json={"name": "Usuario ajeno", "assigned_to": agent_a_id},
-        ).status_code == 400
+            json={"client_id": cli["id"], "name": "Hack", "kind": "laptop"},
+        )
+        assert bad.status_code == 404
 
-        # Empresa B crea su propio equipo, verifica exportación JSON y borrado de empresa.
+        # Empresa B crea su propio cliente y equipo
+        cli_b = tc_b.post(
+            "/api/clients",
+            headers=headers_b,
+            json={"name": "Cliente Propio B"},
+        ).json()["client"]
         eq_b = tc_b.post(
             "/api/equipment",
             headers=headers_b,
-            json={"name": "ThinkPad B", "serial_number": "SN-B1", "status": "in_repair"},
+            json={"client_id": cli_b["id"], "name": "ThinkPad B", "kind": "laptop"},
         )
         assert eq_b.status_code == 201
         eq_b_id = eq_b.json()["equipment"]["id"]
@@ -88,18 +121,17 @@ def test_equipment_crud_permissions_and_isolation(client):
     finally:
         tc_b.close()
 
-    # Superadmin puede eliminar Empresa B aunque tenga equipamiento (sin error de FK).
+    # 6. Superadmin puede eliminar Empresa B aunque tenga equipamiento
     assert client.delete(
         f"/api/platform/companies/{body_b['company']['id']}", headers=admin_headers
     ).status_code == 200
 
-    # Admin edita y borra el equipo de Empresa A.
+    # 7. Admin edita y borra el equipo de Empresa A
     upd = client.patch(
         f"/api/equipment/{equip['id']}",
         headers=admin_headers,
-        json={"status": "in_repair", "assigned_to": None},
+        json={"status": "in_repair", "notes": "Cabezal dañado"},
     )
     assert upd.status_code == 200
     assert upd.json()["equipment"]["status"] == "in_repair"
-    assert upd.json()["equipment"]["assigned_to"] is None
     assert client.delete(f"/api/equipment/{equip['id']}", headers=admin_headers).status_code == 200

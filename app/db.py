@@ -203,6 +203,7 @@ def _rebuild_tickets(conn: sqlite3.Connection, company_id: int) -> None:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     """Migra bases de datos antiguas a multiempresa sin perder datos (idempotente)."""
+    from app.security import now_iso
     from app.services import tenants
 
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -334,25 +335,47 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sla_company ON sla_policies(company_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_outbox_company ON email_outbox(company_id)")
 
-        # ---- equipment (nuevo módulo) ------------------------------------
+        # ---- clientes del técnico -----------------------------------------
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS clients ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " company_id INTEGER NOT NULL REFERENCES companies(id),"
+            " name TEXT NOT NULL,"
+            " contact_name TEXT,"
+            " phone TEXT,"
+            " email TEXT,"
+            " address TEXT,"
+            " notes TEXT,"
+            " requester_id INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+            " created_at TEXT NOT NULL,"
+            " updated_at TEXT NOT NULL)"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_company ON clients(company_id)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_clients_name "
+            "ON clients(company_id, name COLLATE NOCASE)"
+        )
+
+        # ---- equipos del cliente (no activos internos de la empresa) ------
         conn.execute(
             "CREATE TABLE IF NOT EXISTS equipment ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " company_id INTEGER NOT NULL REFERENCES companies(id),"
+            " client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,"
             " name TEXT NOT NULL,"
+            " kind TEXT,"
+            " brand TEXT,"
+            " model TEXT,"
             " serial_number TEXT,"
             " purchase_date TEXT,"
             " warranty_until TEXT,"
             " status TEXT NOT NULL DEFAULT 'active'"
             "   CHECK (status IN ('active', 'in_repair', 'retired', 'lost')),"
-            " assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL,"
-            " category TEXT,"
             " notes TEXT,"
             " created_at TEXT NOT NULL,"
             " updated_at TEXT NOT NULL)"
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_company ON equipment(company_id)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status)")
 
         # ---- lector de códigos: etiqueta de activo + vínculo con tickets --
@@ -361,10 +384,82 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _add_column(conn, "equipment", "barcode", "TEXT")
         _add_column(
             conn,
+            "equipment",
+            "client_id",
+            "INTEGER REFERENCES clients(id) ON DELETE CASCADE",
+        )
+        _add_column(conn, "equipment", "kind", "TEXT")
+        _add_column(conn, "equipment", "brand", "TEXT")
+        _add_column(conn, "equipment", "model", "TEXT")
+        _add_column(
+            conn,
+            "tickets",
+            "client_id",
+            "INTEGER REFERENCES clients(id) ON DELETE SET NULL",
+        )
+        _add_column(
+            conn,
             "tickets",
             "equipment_id",
             "INTEGER REFERENCES equipment(id) ON DELETE SET NULL",
         )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_equipment_client "
+            "ON equipment(company_id, client_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tickets_client ON tickets(company_id, client_id)"
+        )
+
+        # De la versión anterior (inventario interno): categoría -> tipo de equipo.
+        equipment_cols = _columns(conn, "equipment")
+        if "category" in equipment_cols:
+            conn.execute(
+                "UPDATE equipment SET kind = category "
+                "WHERE (kind IS NULL OR TRIM(kind) = '') AND category IS NOT NULL"
+            )
+        if "assigned_to" in equipment_cols:
+            # Los equipos asignados a un cliente del portal pasan a ser suyos.
+            rows = conn.execute(
+                "SELECT e.id, e.assigned_to, u.name, u.email, e.company_id "
+                "FROM equipment e JOIN users u ON u.id = e.assigned_to "
+                "WHERE e.client_id IS NULL AND u.role = 'requester'"
+            ).fetchall()
+            for row in rows:
+                client_row = conn.execute(
+                    "SELECT id FROM clients WHERE company_id = ? AND requester_id = ?",
+                    (row["company_id"], row["assigned_to"]),
+                ).fetchone()
+                if client_row is None:
+                    cur = conn.execute(
+                        "INSERT INTO clients (company_id, name, email, requester_id, "
+                        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            row["company_id"],
+                            row["name"],
+                            row["email"],
+                            row["assigned_to"],
+                            now_iso(),
+                            now_iso(),
+                        ),
+                    )
+                    client_id = int(cur.lastrowid)
+                else:
+                    client_id = int(client_row["id"])
+                conn.execute(
+                    "UPDATE equipment SET client_id = ? WHERE id = ?",
+                    (client_id, row["id"]),
+                )
+            conn.execute("DROP INDEX IF EXISTS idx_equipment_assigned")
+            try:
+                conn.execute("ALTER TABLE equipment DROP COLUMN assigned_to")
+            except sqlite3.OperationalError:
+                pass
+        if "category" in equipment_cols:
+            try:
+                conn.execute("ALTER TABLE equipment DROP COLUMN category")
+            except sqlite3.OperationalError:
+                pass
 
         # Rellenar etiquetas EQ-00001 en equipos creados antes del lector.
         for crow in conn.execute("SELECT id FROM companies ORDER BY id").fetchall():
@@ -411,7 +506,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
             "CREATE INDEX IF NOT EXISTS idx_tickets_equipment ON tickets(equipment_id)"
         )
 
-        conn.execute("PRAGMA user_version = 6")
+        conn.execute("PRAGMA user_version = 7")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")

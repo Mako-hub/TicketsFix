@@ -13,7 +13,7 @@ from fastapi import BackgroundTasks, HTTPException
 from app import config, i18n
 from app.deps import TICKET_SELECT
 from app.security import iso, now_iso, utcnow
-from app.services import mailer, tenants
+from app.services import clients as clients_service, mailer, tenants
 from app.services.activity import add_event, enqueue_email, notify, notify_staff
 from app.services.serializers import (
     attachment_item,
@@ -144,6 +144,7 @@ def list_tickets(
     statuses: list[str] | None = None,
     priorities: list[str] | None = None,
     category_id: int | None = None,
+    client_id: int | None = None,
     assignee: str | None = None,
     tag: str | None = None,
     sla: str | None = None,
@@ -158,8 +159,11 @@ def list_tickets(
     params: list[object] = [user["company_id"]]
 
     if user["role"] == "requester":
-        where.append("t.requester_id = ?")
-        params.append(user["id"])
+        where.append(
+            "(t.requester_id = ? OR t.client_id IN "
+            "(SELECT id FROM clients WHERE requester_id = ?))"
+        )
+        params.extend([user["id"], user["id"]])
     elif view == "mine":
         where.append("t.assignee_id = ?")
         params.append(user["id"])
@@ -172,9 +176,12 @@ def list_tickets(
         needle = _like(q.strip())
         where.append(
             "(t.subject LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\' "
-            "OR t.ref LIKE ? ESCAPE '\\' OR t.tags_cache LIKE ? ESCAPE '\\')"
+            "OR t.ref LIKE ? ESCAPE '\\' OR t.tags_cache LIKE ? ESCAPE '\\' "
+            "OR cl.name LIKE ? ESCAPE '\\' OR cl.contact_name LIKE ? ESCAPE '\\' "
+            "OR cl.phone LIKE ? ESCAPE '\\' OR cl.email LIKE ? ESCAPE '\\' "
+            "OR e.name LIKE ? ESCAPE '\\' OR e.serial_number LIKE ? ESCAPE '\\')"
         )
-        params.extend([needle, needle, needle, needle])
+        params.extend([needle] * 10)
 
     if statuses:
         valid = [s for s in statuses if s in ALL_STATUSES]
@@ -191,6 +198,10 @@ def list_tickets(
     if category_id:
         where.append("t.category_id = ?")
         params.append(category_id)
+
+    if client_id:
+        where.append("t.client_id = ?")
+        params.append(client_id)
 
     if assignee:
         if assignee == "me":
@@ -232,7 +243,13 @@ def list_tickets(
         params.extend([now_s, now_s, now_s, now_s])
 
     clause = (" WHERE " + " AND ".join(where)) if where else ""
-    total = conn.execute(f"SELECT COUNT(*) AS n FROM tickets t{clause}", params).fetchone()["n"]
+    total = conn.execute(
+        "SELECT COUNT(*) AS n FROM tickets t"
+        " LEFT JOIN clients cl ON cl.id = t.client_id"
+        " LEFT JOIN equipment e ON e.id = t.equipment_id"
+        + clause,
+        params,
+    ).fetchone()["n"]
 
     page, per_page, offset = _paginate(page, per_page)
     order = SORT_MAP.get(sort, SORT_MAP["updated"])
@@ -349,17 +366,56 @@ def _validate_category(
         raise HTTPException(status_code=400, detail="Categoría no válida")
 
 
-def _validate_equipment(
-    conn: sqlite3.Connection, company_id: int, equipment_id: int | None
-) -> None:
-    if equipment_id is None:
-        return
+def _validate_client(
+    conn: sqlite3.Connection, company_id: int, client_id: int | None
+) -> int | None:
+    if client_id is None:
+        return None
     row = conn.execute(
-        "SELECT id FROM equipment WHERE id = ? AND company_id = ?",
+        "SELECT id FROM clients WHERE id = ? AND company_id = ?",
+        (client_id, company_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Cliente no válido")
+    return int(row["id"])
+
+
+def _equipment_row(
+    conn: sqlite3.Connection, company_id: int, equipment_id: int | None
+) -> sqlite3.Row | None:
+    if equipment_id is None:
+        return None
+    row = conn.execute(
+        "SELECT id, client_id FROM equipment WHERE id = ? AND company_id = ?",
         (equipment_id, company_id),
     ).fetchone()
     if not row:
         raise HTTPException(status_code=400, detail="Equipo no válido")
+    return row
+
+
+def _resolve_client_equipment(
+    conn: sqlite3.Connection,
+    company_id: int,
+    client_id: int | None,
+    equipment_id: int | None,
+) -> tuple[int | None, int | None]:
+    """Valida que el equipo pertenezca al cliente indicado y deduce el cliente.
+
+    Si llega un equipo sin cliente, se adopta el dueño del equipo. Si el cliente
+    y el equipo no coinciden, se rechaza con 400 para no cruzar datos.
+    """
+    equipment = _equipment_row(conn, company_id, equipment_id)
+    if equipment is not None and equipment["client_id"] is not None:
+        owner = int(equipment["client_id"])
+        if client_id is not None and int(client_id) != owner:
+            raise HTTPException(
+                status_code=400,
+                detail="El equipo no pertenece al cliente seleccionado",
+            )
+        client_id = owner
+    client_id = _validate_client(conn, company_id, client_id)
+    return client_id, equipment_id
 
 
 def _validate_assignee(
@@ -473,7 +529,20 @@ def create_ticket(
     if assignee_id is not None and actor["role"] == "requester":
         raise HTTPException(status_code=403, detail="No puedes asignar responsables")
     _validate_category(conn, company_id, data.category_id)
-    _validate_equipment(conn, company_id, data.equipment_id)
+    if actor["role"] == "requester":
+        # El portal crea automáticamente la ficha de cliente del usuario y solo
+        # le permite usar equipos que ya sean suyos.
+        own_client = clients_service.find_or_create_for_user(conn, actor)
+        client_id = int(own_client["id"])
+        if data.client_id is not None and int(data.client_id) != client_id:
+            raise HTTPException(status_code=403, detail="No puedes usar otro cliente")
+        equipment = _equipment_row(conn, company_id, data.equipment_id)
+        if equipment is not None and equipment["client_id"] not in (None, client_id):
+            raise HTTPException(status_code=403, detail="Ese equipo no es tuyo")
+    else:
+        client_id, _ = _resolve_client_equipment(
+            conn, company_id, data.client_id, data.equipment_id
+        )
     _validate_assignee(conn, company_id, assignee_id)
     if assignee_id is None and get_setting(conn, "auto_assign", company_id=company_id) == "1":
         assignee_id = pick_assignee(conn, company_id)
@@ -486,9 +555,10 @@ def create_ticket(
         ref = tenants.next_ticket_ref(conn, company_id)
         cur = conn.execute(
             "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
-            "source, category_id, equipment_id, requester_id, assignee_id, created_at, "
-            "updated_at, last_activity_at, response_due_at, resolution_due_at, tags_cache) "
-            "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
+            "source, category_id, client_id, equipment_id, requester_id, assignee_id, "
+            "created_at, updated_at, last_activity_at, response_due_at, resolution_due_at, "
+            "tags_cache) "
+            "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
             (
                 company_id,
                 ref,
@@ -497,6 +567,7 @@ def create_ticket(
                 data.priority,
                 data.source,
                 data.category_id,
+                client_id,
                 data.equipment_id,
                 actor["id"],
                 assignee_id,
@@ -615,8 +686,15 @@ def update_ticket(
     _validate_category(
         conn, company_id, data.category_id if "category_id" in provided else None
     )
-    if "equipment_id" in provided:
-        _validate_equipment(conn, company_id, data.equipment_id)
+    pair_changed: tuple[int | None, int | None] | None = None
+    if {"client_id", "equipment_id"} & provided:
+        target_client = data.client_id if "client_id" in provided else current["client_id"]
+        target_equipment = (
+            data.equipment_id if "equipment_id" in provided else current["equipment_id"]
+        )
+        pair_changed = _resolve_client_equipment(
+            conn, company_id, target_client, target_equipment
+        )
     if "assignee_id" in provided:
         _validate_assignee(conn, company_id, data.assignee_id)
 
@@ -657,8 +735,10 @@ def update_ticket(
             params.extend([response_due, resolution_due])
     if "category_id" in provided:
         change("category_id", current["category_id"], data.category_id)
-    if "equipment_id" in provided:
-        change("equipment_id", current["equipment_id"], data.equipment_id)
+    if pair_changed is not None:
+        client_id, equipment_id = pair_changed
+        change("client_id", current["client_id"], client_id)
+        change("equipment_id", current["equipment_id"], equipment_id)
     if "assignee_id" in provided:
         change("assignee_id", current["assignee_id"], data.assignee_id)
     if "tags" in provided and data.tags is not None:
@@ -746,6 +826,23 @@ def update_ticket(
                 add_event(
                     conn, ticket_id, actor["id"], "category_changed",
                     field="category_id", old_value=old_name, new_value=new_name,
+                )
+            elif field in ("client_id", "equipment_id"):
+                table = "clients" if field == "client_id" else "equipment"
+                old_name = (
+                    conn.execute(f"SELECT name FROM {table} WHERE id = ?", (old,)).fetchone()["name"]
+                    if old
+                    else None
+                )
+                new_name = (
+                    conn.execute(f"SELECT name FROM {table} WHERE id = ?", (new,)).fetchone()["name"]
+                    if new
+                    else None
+                )
+                add_event(
+                    conn, ticket_id, actor["id"],
+                    "client_changed" if field == "client_id" else "equipment_changed",
+                    field=field, old_value=old_name, new_value=new_name,
                 )
             else:
                 add_event(
