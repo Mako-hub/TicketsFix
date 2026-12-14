@@ -227,14 +227,19 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  background: linear-gradient(140deg, #6d6df2, #8b5cf6);
-  box-shadow: 0 8px 22px -8px rgba(109, 109, 242, 0.9);
+  background: transparent;
+  box-shadow: none;
   flex: none;
+  overflow: hidden;
 }
-.brand-mark svg { width: 22px; height: 22px; }
+.brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
 .brand-text strong {
   font-size: 17px;

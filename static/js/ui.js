@@ -118,8 +118,25 @@ export function icon(name, cls = "") {
   return html`<svg class="icon ${raw(cls)}" aria-hidden="true"><use href="#i-${raw(name)}"></use></svg>`;
 }
 
-export function brandMark(size = 22) {
-  return raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1.2a2 2 0 0 0 0 3.6V15a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.2a2 2 0 0 0 0-3.6V9Z"/><path d="M13 7v2M13 11v2M13 15v2"/></svg>`);
+export function brandMark(size = 38) {
+  return raw(`<svg width="${size}" height="${size}" viewBox="0 0 512 512" aria-hidden="true">
+    <defs>
+      <linearGradient id="tf-logo-bg" x1="0" y1="0" x2="0.35" y2="1">
+        <stop offset="0%" stop-color="#151c2c"/>
+        <stop offset="100%" stop-color="#080c14"/>
+      </linearGradient>
+      <linearGradient id="tf-logo-amber" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fbbf24"/>
+        <stop offset="55%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#d97706"/>
+      </linearGradient>
+    </defs>
+    <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#tf-logo-bg)"/>
+    <rect x="23" y="23" width="466" height="466" rx="109" fill="none" stroke="#28354d" stroke-width="6"/>
+    <path d="M 140 120 L 372 120 Q 390 120 390 138 L 390 200 A 32 32 0 0 0 390 264 L 390 320 Q 390 338 372 338 L 140 338 Q 122 338 122 320 L 122 264 A 32 32 0 0 0 122 200 L 122 138 Q 122 120 140 120 Z" fill="url(#tf-logo-amber)"/>
+    <path d="M 230 156 L 282 156 Q 288 156 288 162 L 288 296 Q 288 302 282 302 L 230 302 Q 224 302 224 296 L 224 162 Q 224 156 230 156 Z" fill="#0f172a" opacity="0.25"/>
+    <rect x="236" y="348" width="136" height="54" rx="13" fill="#f8fafc"/>
+  </svg>`);
 }
 
 /* ----------------------------------------------------------------- avatars */
