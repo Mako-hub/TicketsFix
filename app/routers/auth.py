@@ -95,20 +95,21 @@ _VERIFY_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · TicketsFix</title>
 <style>
-  :root {{ color-scheme: light dark; }}
+  :root {{ color-scheme: dark; }}
   body {{ margin:0; min-height:100vh; display:grid; place-items:center;
          font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-         background:#0f172a; color:#e2e8f0; }}
-  .card {{ background:#111c33; border:1px solid #22304d; border-radius:18px;
+         background:#07090e; color:#f8fafc; }}
+  .card {{ background:#0f172a; border:1px solid #1e293b; border-radius:18px;
           padding:36px 34px; max-width:420px; text-align:center;
-          box-shadow:0 24px 60px rgba(0,0,0,.45); }}
+          box-shadow:0 24px 60px rgba(0,0,0,.55); }}
   .mark {{ width:46px; height:46px; border-radius:13px; margin:0 auto 18px;
-          display:grid; place-items:center; font-size:22px;
-          background:linear-gradient(135deg,#6366f1,#8b5cf6); }}
+          display:grid; place-items:center; font-size:22px; color:#07090e;
+          background:linear-gradient(135deg,#f59e0b,#ea580c); }}
   h1 {{ font-size:19px; margin:0 0 10px; }}
-  p {{ font-size:14px; line-height:1.55; color:#9fb0cc; margin:0 0 22px; }}
-  a.btn {{ display:inline-block; background:#6366f1; color:#fff; text-decoration:none;
-       padding:11px 20px; border-radius:10px; font-size:14px; font-weight:600; }}
+  p {{ font-size:14px; line-height:1.55; color:#94a3b8; margin:0 0 22px; }}
+  a.btn {{ display:inline-block; background:linear-gradient(135deg,#f59e0b,#ea580c);
+       color:#07090e; text-decoration:none; padding:11px 22px; border-radius:10px;
+       font-size:14px; font-weight:700; }}
   .credit {{ margin-top:22px; font-size:11.5px; color:#64748b; }}
   .credit a {{ color:#94a3b8; text-decoration:none; }}
 </style></head>
