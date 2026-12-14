@@ -82,6 +82,7 @@ def _serialize_equipment(row: sqlite3.Row) -> dict:
         "brand": row["brand"] if "brand" in keys else None,
         "model": row["model"] if "model" in keys else None,
         "serial_number": row["serial_number"],
+        "prontofix_id": row["prontofix_id"] if "prontofix_id" in keys else None,
         "purchase_date": row["purchase_date"],
         "warranty_until": row["warranty_until"],
         "status": row["status"],
@@ -96,7 +97,7 @@ def _serialize_equipment(row: sqlite3.Row) -> dict:
 
 EQUIPMENT_SELECT = """
 SELECT e.id, e.company_id, e.client_id, e.asset_tag, e.barcode, e.name, e.kind,
-       e.brand, e.model, e.serial_number, e.purchase_date, e.warranty_until,
+       e.brand, e.model, e.serial_number, e.prontofix_id, e.purchase_date, e.warranty_until,
        e.status, e.notes, e.created_at, e.updated_at,
        c.name AS client_name, c.contact_name AS client_contact,
        c.phone AS client_phone, c.email AS client_email,
@@ -370,9 +371,9 @@ def create_equipment(payload: EquipmentIn, user: CurrentUser, db: Db) -> dict:
             tag = tenants.next_equipment_tag(db, company_id)
         cur = db.execute(
             "INSERT INTO equipment (company_id, client_id, asset_tag, barcode, name, kind,"
-            " brand, model, serial_number, purchase_date, warranty_until, status, notes,"
+            " brand, model, serial_number, prontofix_id, purchase_date, warranty_until, status, notes,"
             " created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 company_id,
                 client_id,
@@ -383,6 +384,7 @@ def create_equipment(payload: EquipmentIn, user: CurrentUser, db: Db) -> dict:
                 payload.brand,
                 payload.model,
                 payload.serial_number,
+                payload.prontofix_id,
                 payload.purchase_date,
                 payload.warranty_until,
                 payload.status,
@@ -422,6 +424,7 @@ def update_equipment(
         "model": lambda v: v,
         "barcode": lambda v: v,
         "serial_number": lambda v: v,
+        "prontofix_id": lambda v: v,
         "purchase_date": lambda v: v,
         "warranty_until": lambda v: v,
         "status": lambda v: v,

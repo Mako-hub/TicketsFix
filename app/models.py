@@ -367,6 +367,17 @@ EquipmentKind = Literal[
 ]
 
 
+def _clean_prontofix_id(value: str | None) -> str | None:
+    if value is None:
+        return None
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if not digits:
+        return None
+    if len(digits) != 9:
+        raise ValueError("El ID de ProntoFix debe tener 9 dígitos (ej. 123 456 789)")
+    return f"{digits[:3]} {digits[3:6]} {digits[6:]}"
+
+
 class EquipmentIn(BaseModel):
     client_id: int | None = None
     name: str | None = Field(default=None, max_length=100)
@@ -376,6 +387,7 @@ class EquipmentIn(BaseModel):
     asset_tag: str | None = Field(default=None, max_length=40)
     barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
+    prontofix_id: str | None = Field(default=None, max_length=20)
     purchase_date: str | None = None
     warranty_until: str | None = None
     status: EquipmentStatus = "active"
@@ -396,6 +408,11 @@ class EquipmentIn(BaseModel):
             return None
         return value.strip() or None
 
+    @field_validator("prontofix_id")
+    @classmethod
+    def _prontofix(cls, value: str | None) -> str | None:
+        return _clean_prontofix_id(value)
+
     @model_validator(mode="after")
     def _has_label(self):
         if not (self.name or self.brand or self.model or self.kind):
@@ -412,6 +429,7 @@ class EquipmentUpdateIn(BaseModel):
     asset_tag: str | None = Field(default=None, max_length=40)
     barcode: str | None = Field(default=None, max_length=40)
     serial_number: str | None = Field(default=None, max_length=100)
+    prontofix_id: str | None = Field(default=None, max_length=20)
     purchase_date: str | None = None
     warranty_until: str | None = None
     status: EquipmentStatus | None = None
@@ -424,4 +442,9 @@ class EquipmentUpdateIn(BaseModel):
             return None
         value = value.strip()
         return value or None
+
+    @field_validator("prontofix_id")
+    @classmethod
+    def _prontofix(cls, value: str | None) -> str | None:
+        return _clean_prontofix_id(value)
 

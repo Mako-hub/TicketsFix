@@ -172,12 +172,18 @@ export function openClientDetail(client, { onChanged = null } = {}) {
             ${equipment.length
               ? ui.html`<ul class="client-list">
                   ${equipment.map(
-                    (eq) => ui.html`
-                      <li>
-                        <span class="equip-tag">${eq.asset_tag || `#${eq.id}`}</span>
-                        <span class="grow">${ui.escapeHtml(eq.name)}</span>
-                        <span class="muted-text">${eq.kind || ""}</span>
-                      </li>`
+                    (eq) => {
+                      const pfUrl = ui.prontofixUrl(eq.prontofix_id);
+                      return ui.html`
+                        <li>
+                          <span class="equip-tag">${eq.asset_tag || `#${eq.id}`}</span>
+                          <span class="grow">${ui.escapeHtml(eq.name)}</span>
+                          ${pfUrl
+                            ? ui.html`<a class="btn btn-sm btn-prontofix" href="${pfUrl}" title="${t("pf_connect_title", { id: eq.prontofix_id })}">${ui.icon("zap")}${eq.prontofix_id}</a>`
+                            : ""}
+                          <button type="button" class="icon-btn" data-edit-client-equip="${eq.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${ui.escapeHtml(eq.name)}">${ui.icon("edit")}</button>
+                        </li>`;
+                    }
                   )}
                 </ul>`
               : ui.html`<p class="muted-text" style="font-size:13px">${t("cli_detail_no_equipment")}</p>`}
@@ -195,6 +201,16 @@ export function openClientDetail(client, { onChanged = null } = {}) {
                 </ul>`
               : ui.html`<p class="muted-text" style="font-size:13px">${t("cli_detail_no_tickets")}</p>`}
           `.value;
+          body.querySelectorAll("[data-edit-client-equip]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const eqId = btn.dataset.editClientEquip;
+              const full = await api(`/equipment/${eqId}`).then((r) => r.equipment).catch(() => null);
+              if (!full) return;
+              close();
+              const { openEquipmentModal } = await import("./equipment.js");
+              openEquipmentModal({ item: full, onSaved: () => onChanged?.() });
+            });
+          });
         })
         .catch(() => {
           body.innerHTML = ui.html`<p class="muted-text" style="font-size:13px">${t("err_unexpected")}</p>`.value;

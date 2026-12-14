@@ -7,12 +7,67 @@ diagnosticar sin perder el contenido.
 
 from __future__ import annotations
 
+import html
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 
 from app import config, i18n, security
 from app.db import connect
+
+_URL_RE = re.compile(r"(https?://[^\s<>]+)")
+
+
+def _render_html(subject: str, body: str) -> str:
+    """Convierte el texto plano en un HTML limpio (sin adjuntos ni imágenes externas)."""
+    paragraphs: list[str] = []
+    for block in body.strip().split("\n\n"):
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        # Si el bloque es únicamente una URL, se muestra como botón ámbar clicable.
+        if len(lines) == 1 and _URL_RE.fullmatch(lines[0]):
+            url = html.escape(lines[0], quote=True)
+            paragraphs.append(
+                '<p style="margin:20px 0;">'
+                f'<a href="{url}" style="display:inline-block;padding:12px 22px;'
+                "background:#f59e0b;color:#07090e;text-decoration:none;font-weight:700;"
+                'border-radius:10px;font-size:14px;">'
+                f"{html.escape(subject)}</a></p>"
+                '<p style="margin:0 0 16px;font-size:12px;color:#64748b;word-break:break-all;">'
+                f'<a href="{url}" style="color:#d97706;">{url}</a></p>'
+            )
+            continue
+        escaped = "<br>".join(
+            _URL_RE.sub(
+                lambda m: (
+                    f'<a href="{html.escape(m.group(1), quote=True)}" '
+                    f'style="color:#d97706;word-break:break-all;">'
+                    f"{html.escape(m.group(1))}</a>"
+                ),
+                html.escape(line),
+            )
+            for line in lines
+        )
+        paragraphs.append(f'<p style="margin:0 0 14px;line-height:1.6;">{escaped}</p>')
+
+    content = "\n".join(paragraphs)
+    return (
+        "<!doctype html><html><body style=\"margin:0;padding:24px;background:#f8fafc;"
+        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"
+        'color:#0f172a;font-size:15px;">'
+        '<div style="max-width:560px;margin:0 auto;background:#ffffff;'
+        'border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">'
+        '<div style="background:#07090e;padding:18px 24px;border-bottom:3px solid #f59e0b;">'
+        f'<strong style="color:#f8fafc;font-size:16px;letter-spacing:-0.01em;">'
+        f"{html.escape(config.APP_NAME)}</strong>"
+        '<span style="color:#94a3b8;font-size:12px;margin-left:8px;">makotech.ch</span>'
+        "</div>"
+        f'<div style="padding:24px;">{content}</div>'
+        "</div></body></html>"
+    )
 
 
 def smtp_configured() -> bool:
@@ -49,11 +104,23 @@ def _deliver_smtp(to_email: str, subject: str, body: str) -> bool:
     if not smtp_configured():
         return False
 
+    sender_domain = (
+        config.SMTP_FROM.split("@", 1)[1] if "@" in config.SMTP_FROM else "ticketsfix.local"
+    )
     message = EmailMessage()
     message["From"] = f"{config.APP_NAME} <{config.SMTP_FROM}>"
     message["To"] = to_email
+    message["Reply-To"] = config.SUPPORT_EMAIL
     message["Subject"] = subject
-    message.set_content(body)
+    message["Date"] = formatdate(localtime=True)
+    message["Message-ID"] = make_msgid(domain=sender_domain)
+    message.set_content(body, subtype="plain", charset="utf-8", cte="quoted-printable")
+    message.add_alternative(
+        _render_html(subject, body),
+        subtype="html",
+        charset="utf-8",
+        cte="quoted-printable",
+    )
 
     try:
         if config.SMTP_TLS == "ssl":

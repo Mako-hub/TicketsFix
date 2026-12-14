@@ -327,10 +327,14 @@ function equipForm(item, clients, lockClient = false) {
       </div>
       <div class="field-row">
         <div class="field">
+          <label for="equip-prontofix">${t("equip_field_prontofix")}</label>
+          <input class="input mono" id="equip-prontofix" type="text" inputmode="numeric" maxlength="11" value="${item?.prontofix_id || ""}" placeholder="${t("equip_prontofix_ph")}">
+          <span class="hint">${t("equip_prontofix_hint")}</span>
+        </div>
+        <div class="field">
           <label for="equip-warranty">${t("equip_field_warranty")}</label>
           <input class="input" id="equip-warranty" type="date" value="${item?.warranty_until || ""}">
         </div>
-        <div class="field"></div>
       </div>
       <div class="field">
         <label for="equip-notes">${t("equip_field_notes")}</label>
@@ -426,6 +430,7 @@ export async function openEquipmentModal({
           asset_tag: tagInput.value.trim() || null,
           serial_number: serialInput.value.trim() || null,
           barcode: barcodeInput.value.trim() || null,
+          prontofix_id: form.querySelector("#equip-prontofix")?.value.trim() || null,
           status: form.querySelector("#equip-status").value,
           purchase_date: form.querySelector("#equip-purchase").value || null,
           warranty_until: form.querySelector("#equip-warranty").value || null,

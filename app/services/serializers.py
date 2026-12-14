@@ -66,6 +66,7 @@ def ticket_summary(
                 "brand": row.get("equipment_brand"),
                 "model": row.get("equipment_model"),
                 "serial_number": row.get("equipment_serial"),
+                "prontofix_id": row.get("equipment_prontofix_id"),
                 "client_id": row.get("equipment_client_id"),
             }
             if row.get("equipment_id")

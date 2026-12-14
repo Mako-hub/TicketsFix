@@ -314,6 +314,25 @@ export async function renderTicket(route) {
             </span>
           </div>
 
+          ${staff && ticket.equipment ? (() => {
+            const pfId = ticket.equipment.prontofix_id;
+            const pfUrl = ui.prontofixUrl(pfId, ticket.ref);
+            return ui.html`
+              <div class="prontofix-panel">
+                <div class="prontofix-panel-head">
+                  <span class="prontofix-label">${ui.icon("zap")}ProntoFix</span>
+                  ${pfId
+                    ? ui.html`<button type="button" class="copy-ref" id="copy-pf-id" title="${t("pf_copy_id")}">${ui.icon("copy")}${pfId}</button>`
+                    : ui.html`<button type="button" class="tag-add" id="set-pf-id">${t("pf_add_id")}</button>`}
+                </div>
+                ${pfUrl ? ui.html`
+                  <div class="prontofix-panel-actions">
+                    <a class="btn btn-primary btn-sm btn-block" href="${pfUrl}" id="launch-prontofix">${ui.icon("zap")}${t("pf_connect_btn")}</a>
+                    <button type="button" class="icon-btn" id="set-pf-id" title="${t("common_edit")}" aria-label="${t("common_edit")}">${ui.icon("edit")}</button>
+                  </div>` : ""}
+              </div>`;
+          })() : ""}
+
           <div class="prop">
             <span class="prop-label">${ui.icon("tag")}${t("comp_tags")}</span>
             <span class="prop-value">
@@ -445,6 +464,58 @@ export async function renderTicket(route) {
           { equipment_id: event.target.value ? Number(event.target.value) : null },
           t("td_equipment_updated")
         );
+      });
+      view.querySelector("#copy-pf-id")?.addEventListener("click", async () => {
+        const pfId = ticket.equipment?.prontofix_id;
+        if (pfId && (await ui.copyText(pfId))) {
+          ui.toast(t("pf_id_copied", { id: pfId }), "info");
+        }
+      });
+      view.querySelector("#set-pf-id")?.addEventListener("click", () => {
+        if (!ticket.equipment) return;
+        ui.openModal({
+          title: t("equip_field_prontofix"),
+          subtitle: ticket.equipment.name || "",
+          size: "modal-sm",
+          body: ui.html`
+            <div class="field">
+              <label for="pf-id-input">${t("equip_field_prontofix")}</label>
+              <input class="input mono" id="pf-id-input" type="text" inputmode="numeric" maxlength="11" value="${ticket.equipment.prontofix_id || ""}" placeholder="${t("equip_prontofix_ph")}">
+              <span class="hint">${t("equip_prontofix_hint")}</span>
+            </div>
+            <div class="auth-error" id="pf-error" role="alert">${ui.icon("alert")}<span></span></div>
+          `,
+          footer: ui.html`
+            <button class="btn" data-cancel>${t("common_cancel")}</button>
+            <button class="btn btn-primary" id="save-pf-id">${t("common_save")}</button>
+          `,
+          onMount(root, close) {
+            const input = root.querySelector("#pf-id-input");
+            const err = root.querySelector("#pf-error");
+            root.querySelector("[data-cancel]").addEventListener("click", close);
+            const save = async () => {
+              err.classList.remove("show");
+              try {
+                await apiPatch(`/equipment/${ticket.equipment.id}`, {
+                  prontofix_id: input.value.trim() || null,
+                });
+                close();
+                ui.toast(t("td_changes_saved"));
+                refreshView();
+              } catch (e) {
+                err.querySelector("span").textContent = e?.message || t("err_unexpected");
+                err.classList.add("show");
+              }
+            };
+            root.querySelector("#save-pf-id").addEventListener("click", save);
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                save();
+              }
+            });
+          },
+        });
       });
       view.querySelector("#prop-category")?.addEventListener("change", (event) => {
         patch(

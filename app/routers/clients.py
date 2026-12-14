@@ -54,7 +54,7 @@ def my_client(user: CurrentUser, db: Db) -> dict:
 def get_client(client_id: int, user: StaffUser, db: Db) -> dict:
     row = clients_service.load_client(db, user["company_id"], client_id)
     equipment = db.execute(
-        "SELECT id, name, asset_tag, kind, brand, model, serial_number, status"
+        "SELECT id, name, asset_tag, kind, brand, model, serial_number, prontofix_id, status"
         " FROM equipment WHERE company_id = ? AND client_id = ?"
         " ORDER BY name COLLATE NOCASE",
         (user["company_id"], client_id),

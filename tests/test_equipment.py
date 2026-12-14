@@ -135,3 +135,54 @@ def test_equipment_crud_permissions_and_isolation(client):
     assert upd.status_code == 200
     assert upd.json()["equipment"]["status"] == "in_repair"
     assert client.delete(f"/api/equipment/{equip['id']}", headers=admin_headers).status_code == 200
+
+
+def test_prontofix_id_normalization_and_ticket_exposure(client):
+    headers = login(client, "admin")
+    cli = client.post(
+        "/api/clients", headers=headers, json={"name": "Estudio ProntoFix"}
+    ).json()["client"]
+
+    # ID inválido (no tiene 9 dígitos) -> 422
+    bad = client.post(
+        "/api/equipment",
+        headers=headers,
+        json={"client_id": cli["id"], "name": "PC", "kind": "desktop", "prontofix_id": "12345"},
+    )
+    assert bad.status_code == 422
+
+    # ID válido con 9 dígitos -> normalizado "123 456 789"
+    created = client.post(
+        "/api/equipment",
+        headers=headers,
+        json={
+            "client_id": cli["id"],
+            "name": "PC Recepción",
+            "kind": "desktop",
+            "prontofix_id": "123-456-789",
+        },
+    )
+    assert created.status_code == 201, created.text
+    eq = created.json()["equipment"]
+    assert eq["prontofix_id"] == "123 456 789"
+
+    # Ficha del cliente expone prontofix_id
+    detail_cli = client.get(f"/api/clients/{cli['id']}").json()
+    assert detail_cli["equipment"][0]["prontofix_id"] == "123 456 789"
+
+    # Ticket vinculado expone equipment.prontofix_id
+    tk = client.post(
+        "/api/tickets",
+        headers=headers,
+        json={
+            "client_id": cli["id"],
+            "equipment_id": eq["id"],
+            "subject": "Soporte remoto",
+            "description": "Conectar con ProntoFix.",
+        },
+    )
+    assert tk.status_code == 201, tk.text
+    assert tk.json()["equipment"]["prontofix_id"] == "123 456 789"
+
+    # Limpieza
+    assert client.delete(f"/api/clients/{cli['id']}", headers=headers).status_code == 200

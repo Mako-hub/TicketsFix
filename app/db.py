@@ -391,6 +391,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _add_column(conn, "equipment", "kind", "TEXT")
         _add_column(conn, "equipment", "brand", "TEXT")
         _add_column(conn, "equipment", "model", "TEXT")
+        _add_column(conn, "equipment", "prontofix_id", "TEXT")
         _add_column(
             conn,
             "tickets",
@@ -505,8 +506,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_tickets_equipment ON tickets(equipment_id)"
         )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_equipment_prontofix "
+            "ON equipment(company_id, prontofix_id)"
+        )
 
-        conn.execute("PRAGMA user_version = 7")
+        conn.execute("PRAGMA user_version = 8")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")

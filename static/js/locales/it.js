@@ -804,4 +804,14 @@ export default {
   ev_equipment_set: "{actor} ha assegnato il dispositivo {value}",
   ev_equipment_cleared: "{actor} ha rimosso il dispositivo",
   equip_field_kind: "Tipo di dispositivo",
+
+  // ProntoFix integration
+  equip_field_prontofix: "ID ProntoFix",
+  equip_prontofix_ph: "Es. 123 456 789",
+  equip_prontofix_hint: "ID di accesso remoto a 9 cifre del dispositivo (facoltativo).",
+  pf_connect_btn: "Connetti con ProntoFix",
+  pf_connect_title: "Apri ProntoFix con ID {id}",
+  pf_copy_id: "Copia ID ProntoFix",
+  pf_id_copied: "ID ProntoFix {id} copiato",
+  pf_add_id: "+ ID ProntoFix",
 };

@@ -235,6 +235,7 @@ CREATE TABLE IF NOT EXISTS equipment (
     brand         TEXT,
     model         TEXT,
     serial_number TEXT,
+    prontofix_id  TEXT,
     purchase_date TEXT,
     warranty_until TEXT,
     status        TEXT NOT NULL DEFAULT 'active'

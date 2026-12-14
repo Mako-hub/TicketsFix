@@ -804,4 +804,14 @@ export default {
   ev_equipment_set: "{actor} asignó el equipo {value}",
   ev_equipment_cleared: "{actor} quitó el equipo",
   equip_field_kind: "Tipo de equipo",
+
+  // ProntoFix integration
+  equip_field_prontofix: "ID de ProntoFix",
+  equip_prontofix_ph: "Ej. 123 456 789",
+  equip_prontofix_hint: "9 dígitos de acceso remoto del equipo (opcional).",
+  pf_connect_btn: "Conectar con ProntoFix",
+  pf_connect_title: "Abrir ProntoFix con el ID {id}",
+  pf_copy_id: "Copiar ID de ProntoFix",
+  pf_id_copied: "ID de ProntoFix {id} copiado",
+  pf_add_id: "+ ID ProntoFix",
 };

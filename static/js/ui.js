@@ -513,3 +513,10 @@ export function skeletonPage() {
     </div>
   `;
 }
+
+export function prontofixUrl(rawId, ticketRef = null) {
+  const digits = String(rawId || "").replace(/\D/g, "");
+  if (digits.length !== 9) return "";
+  const query = ticketRef ? `?ticket=${encodeURIComponent(ticketRef)}` : "";
+  return `prontofix://connect/${digits}${query}`;
+}

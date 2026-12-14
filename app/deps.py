@@ -96,6 +96,7 @@ SELECT t.id, t.company_id, t.ref, t.subject, t.description, t.status, t.priority
        e.name AS equipment_name, e.asset_tag AS equipment_tag,
        e.kind AS equipment_kind, e.brand AS equipment_brand,
        e.model AS equipment_model, e.serial_number AS equipment_serial,
+       e.prontofix_id AS equipment_prontofix_id,
        e.client_id AS equipment_client_id
 FROM tickets t
 LEFT JOIN categories c ON c.id = t.category_id
