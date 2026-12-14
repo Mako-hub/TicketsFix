@@ -26,6 +26,10 @@ FastAPI + SQLite + una SPA sin dependencias externas. Sin frameworks de frontend
 ## Qué incluye
 
 ### Producto
+- **Clientes y equipamiento de clientes**: modelo pensado para servicios técnicos (unipersonales o con equipo). Los clientes son personas o empresas con sus propios equipos (hardware: monitores, impresoras, escáneres, laptops, etc.). Al abrir un ticket se asocia al cliente y al equipo afectado con alta inline.
+- **Lector de códigos de barras y etiquetas QR**: escaneo con cámara del móvil/portátil o pistola USB/Bluetooth, etiquetas imprimibles con QR directo al equipo y consulta inteligente.
+- **Multiempresa (multi-tenant)**: aislamiento estricto por `company_id`.
+- **Multilenguaje (5 idiomas)**: Español, English, Français, Italiano, Deutsch con detección automática del navegador.
 - **Ciclo de vida completo**: `abierto → en progreso → en espera → resuelto → cerrado`, con reapertura y validación de transiciones.
 - **Prioridades** (`baja`, `normal`, `alta`, `urgente`) y **categorías** configurables con color y orden.
 - **SLA real**: primera respuesta y resolución por prioridad, congelados por ticket al crearlo. Estado calculado en vivo (`en plazo`, `en riesgo`, `incumplido`, `cumplido`).
