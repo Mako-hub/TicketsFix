@@ -17,8 +17,8 @@ import {
   qrSvg,
   scanUrl,
 } from "../scanner.js";
-import { openClientModal } from "./clients.js";
-import { openTicketComposer } from "./compose.js";
+// openClientModal dinámico si se requiere
+// openTicketComposer se importa dinamicamente
 
 const EAN_RE = /^\d{8,14}$/;
 
@@ -224,8 +224,9 @@ function openEquipDetail(item, { onChanged }) {
     onMount(root, close) {
       root.querySelector("[data-cancel]").addEventListener("click", close);
       root.querySelector("#detail-label").addEventListener("click", () => openLabelModal(item));
-      root.querySelector("#detail-ticket").addEventListener("click", () => {
+      root.querySelector("#detail-ticket").addEventListener("click", async () => {
         close();
+        const { openTicketComposer } = await import("./compose.js");
         openTicketComposer(null, {
           clientId: item.client_id,
           equipmentId: item.id,

@@ -9,8 +9,7 @@ import { api, apiPost } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
 import { state, isStaff, loadMeta } from "../store.js";
-import { openClientModal } from "./clients.js";
-import { openEquipmentModal } from "./equipment.js";
+// Clientes y equipos se importan dinámicamente cuando el usuario pulsa '+' para evitar ciclos
 
 const NEW_CLIENT = "__new_client__";
 const NEW_EQUIPMENT = "__new_equipment__";
@@ -197,6 +196,7 @@ export async function openTicketComposer(onCreated, options = {}) {
       clientSelect?.addEventListener("change", async () => {
         if (clientSelect.value === NEW_CLIENT) {
           clientSelect.value = selectedClient || "";
+          const { openClientModal } = await import("./clients.js");
           openClientModal({
             onSaved: async (saved) => {
               clients = (await api("/clients").catch(() => ({ items: [] }))).items || [];
@@ -216,6 +216,7 @@ export async function openTicketComposer(onCreated, options = {}) {
         const clientId = selectedClient;
         if (!clientId) return showError(t("comp_client_required"));
         const client = clients.find((item) => String(item.id) === String(clientId)) || ownClient;
+        const { openEquipmentModal } = await import("./equipment.js");
         openEquipmentModal({
           initial: { client_id: Number(clientId) },
           clients: client ? [client] : [],

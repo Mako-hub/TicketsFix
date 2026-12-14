@@ -8,7 +8,7 @@ import { api, apiDelete, apiPatch, apiPost } from "../api.js";
 import * as ui from "../ui.js";
 import { t } from "../i18n.js";
 import { refreshView } from "../store.js";
-import { openTicketComposer } from "./compose.js";
+// openTicketComposer dinámico
 
 function clientLabel(item) {
   return item?.name || t("cli_unnamed");
@@ -151,8 +151,9 @@ export function openClientDetail(client, { onChanged = null } = {}) {
         close();
         openClientModal({ item: client, onSaved: () => onChanged?.() });
       });
-      root.querySelector("#client-new-ticket").addEventListener("click", () => {
+      root.querySelector("#client-new-ticket").addEventListener("click", async () => {
         close();
+        const { openTicketComposer } = await import("./compose.js");
         openTicketComposer(null, { clientId: client.id });
       });
       root.querySelector("#client-new-equip").addEventListener("click", async () => {
@@ -350,9 +351,11 @@ export async function renderClients(route) {
         });
       });
       view.querySelectorAll("[data-client-ticket]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const item = findItem(btn.dataset.clientTicket);
-          if (item) openTicketComposer(null, { clientId: item.id });
+          if (!item) return;
+          const { openTicketComposer } = await import("./compose.js");
+          openTicketComposer(null, { clientId: item.id });
         });
       });
       view.querySelectorAll("[data-delete-client]").forEach((btn) => {
