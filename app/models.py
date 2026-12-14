@@ -290,3 +290,60 @@ class CompanyUpdateIn(BaseModel):
         if len(value) < 2:
             raise ValueError("El nombre necesita al menos 2 caracteres")
         return value
+
+
+# ---- Equipamiento -----------------------------------------------------------
+
+EquipmentStatus = Literal["active", "in_repair", "retired", "lost"]
+
+
+class EquipmentIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    serial_number: str | None = Field(default=None, max_length=100)
+    purchase_date: str | None = None
+    warranty_until: str | None = None
+    status: EquipmentStatus = "active"
+    assigned_to: int | None = None
+    category: str | None = Field(default=None, max_length=60)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name", "category", "notes")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        return value
+
+    @field_validator("serial_number")
+    @classmethod
+    def _strip_serial(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        return value
+
+
+class EquipmentUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    serial_number: str | None = Field(default=None, max_length=100)
+    purchase_date: str | None = None
+    warranty_until: str | None = None
+    status: EquipmentStatus | None = None
+    assigned_to: int | None = None
+    category: str | None = Field(default=None, max_length=60)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name", "category", "notes", "serial_number")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        return value

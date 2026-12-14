@@ -521,6 +521,12 @@ def export_company_data(admin: AdminUser, db: Db) -> Response:
             (cid,),
         ).fetchall()
     ]
+    equipment = [
+        dict(r)
+        for r in db.execute(
+            "SELECT * FROM equipment WHERE company_id = ? ORDER BY id", (cid,)
+        ).fetchall()
+    ]
     payload = {
         "exported_at": security.now_iso(),
         "company": company,
@@ -528,6 +534,7 @@ def export_company_data(admin: AdminUser, db: Db) -> Response:
         "users": users,
         "categories": categories,
         "sla_policies": sla_policies,
+        "equipment": equipment,
         "tickets": tickets,
         "comments": comments,
         "attachments": attachments,

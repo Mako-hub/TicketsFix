@@ -200,3 +200,24 @@ CREATE TABLE IF NOT EXISTS settings (
     value      TEXT NOT NULL,
     PRIMARY KEY (company_id, key)
 );
+
+-- Equipamiento de la empresa (activos, hardware, dispositivos).
+-- Cada fila pertenece a una empresa (company_id) y puede asignarse a un usuario.
+CREATE TABLE IF NOT EXISTS equipment (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id    INTEGER NOT NULL REFERENCES companies(id),
+    name          TEXT NOT NULL,
+    serial_number TEXT,
+    purchase_date TEXT,
+    warranty_until TEXT,
+    status        TEXT NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'in_repair', 'retired', 'lost')),
+    assigned_to   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    category      TEXT,
+    notes         TEXT,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_equipment_company ON equipment(company_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to);
+CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status);

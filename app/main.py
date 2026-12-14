@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from app import config, security
 from app.db import connect, init_db
-from app.routers import admin, auth, dashboard, platform, tickets
+from app.routers import admin, auth, dashboard, equipment, platform, tickets
 from app.seed import USERS, seed_demo
 from app.services.tickets import get_setting
 
@@ -117,6 +117,7 @@ def create_app() -> FastAPI:
     application.include_router(tickets.attachments_router)
     application.include_router(dashboard.router)
     application.include_router(admin.router)
+    application.include_router(equipment.router)
     application.include_router(platform.router)
 
     @application.get("/api/public/config", tags=["public"])

@@ -334,7 +334,28 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sla_company ON sla_policies(company_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_outbox_company ON email_outbox(company_id)")
 
-        conn.execute("PRAGMA user_version = 4")
+        # ---- equipment (nuevo módulo) ------------------------------------
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS equipment ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " company_id INTEGER NOT NULL REFERENCES companies(id),"
+            " name TEXT NOT NULL,"
+            " serial_number TEXT,"
+            " purchase_date TEXT,"
+            " warranty_until TEXT,"
+            " status TEXT NOT NULL DEFAULT 'active'"
+            "   CHECK (status IN ('active', 'in_repair', 'retired', 'lost')),"
+            " assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+            " category TEXT,"
+            " notes TEXT,"
+            " created_at TEXT NOT NULL,"
+            " updated_at TEXT NOT NULL)"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_company ON equipment(company_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_assigned ON equipment(assigned_to)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status)")
+
+        conn.execute("PRAGMA user_version = 5")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")
