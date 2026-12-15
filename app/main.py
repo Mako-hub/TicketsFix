@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import threading
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -16,6 +17,7 @@ from app import config, security
 from app.db import connect, init_db
 from app.routers import admin, auth, clients, dashboard, equipment, platform, tickets
 from app.seed import USERS, seed_demo
+from app.services import mailer
 from app.services.tickets import get_setting
 
 STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
@@ -38,6 +40,9 @@ async def lifespan(_app: FastAPI):
         security.cleanup_sessions(conn)
     finally:
         conn.close()
+    # Correos 'queued' que quedaron a medias por una caída: se reintentan en
+    # segundo plano sin bloquear el arranque.
+    threading.Thread(target=mailer.recover_stale_queued, daemon=True).start()
     yield
 
 

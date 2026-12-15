@@ -11,6 +11,8 @@ import html
 import re
 import smtplib
 import ssl
+import time
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
@@ -100,6 +102,15 @@ def _mark_sent(outbox_id: int) -> None:
         conn.close()
 
 
+def _mark_failed(outbox_id: int) -> None:
+    conn = connect()
+    try:
+        with conn:
+            conn.execute("UPDATE email_outbox SET status = 'failed' WHERE id = ?", (outbox_id,))
+    finally:
+        conn.close()
+
+
 def _deliver_smtp(to_email: str, subject: str, body: str) -> bool:
     if not smtp_configured():
         return False
@@ -149,8 +160,16 @@ def _deliver_smtp(to_email: str, subject: str, body: str) -> bool:
     return True
 
 
+DELIVERY_ATTEMPTS = 3
+DELIVERY_BACKOFF = (1.0, 3.0)  # segundos entre intentos
+
+
 def deliver_outbox(outbox_id: int) -> bool:
-    """Envía por SMTP un correo previamente registrado en email_outbox (para BackgroundTasks)."""
+    """Envía por SMTP con reintentos; marca ``failed`` si todos fallan.
+
+    Sin esto, un fallo puntual de SMTP dejaba el correo en ``queued`` para
+    siempre sin que nadie se enterara.
+    """
     if not outbox_id or not smtp_configured():
         return False
     conn = connect()
@@ -161,28 +180,64 @@ def deliver_outbox(outbox_id: int) -> bool:
         ).fetchone()
     finally:
         conn.close()
-    if row is None or row["status"] == "sent":
+    if row is None or row["status"] in ("sent", "failed"):
         return False
-    if _deliver_smtp(row["to_email"], row["subject"], row["body"]):
-        _mark_sent(outbox_id)
-        return True
+    for attempt in range(DELIVERY_ATTEMPTS):
+        if _deliver_smtp(row["to_email"], row["subject"], row["body"]):
+            _mark_sent(outbox_id)
+            return True
+        if attempt < DELIVERY_ATTEMPTS - 1:
+            print(f"[mail] reintento {attempt + 2}/{DELIVERY_ATTEMPTS} para outbox #{outbox_id}")
+            time.sleep(DELIVERY_BACKOFF[attempt])
+    _mark_failed(outbox_id)
+    print(f"[mail] outbox #{outbox_id} marcado como failed tras {DELIVERY_ATTEMPTS} intentos")
     return False
 
 
+def recover_stale_queued(minutes: int = 5, limit: int = 50) -> int:
+    """Reenvía correos ``queued`` antiguos (caída entre el commit y el envío)."""
+    if not smtp_configured():
+        return 0
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime(
+        "%Y-%m-%dT%H:%M:%S"
+    )
+    conn = connect()
+    try:
+        rows = conn.execute(
+            "SELECT id FROM email_outbox WHERE status = 'queued' AND created_at <= ? "
+            "ORDER BY created_at LIMIT ?",
+            (cutoff, limit),
+        ).fetchall()
+    finally:
+        conn.close()
+    sent = 0
+    for row in rows:
+        if deliver_outbox(int(row[0])):
+            sent += 1
+    if sent:
+        print(f"[mail] recuperados {sent} correo(s) pendiente(s) al arrancar")
+    return sent
+
+
 def send_email(
-    to_email: str, subject: str, body: str, *, company_id: int | None = None
+    to_email: str,
+    subject: str,
+    body: str,
+    *,
+    company_id: int | None = None,
+    background=None,
 ) -> bool:
-    """Envía un correo de texto. Devuelve True si el servidor SMTP lo aceptó."""
+    """Registra en outbox y entrega por SMTP (en segundo plano si se pasa BackgroundTasks)."""
     outbox_id = _log_outbox(to_email, subject, body, company_id=company_id)
     if not smtp_configured():
         print(f"[mail] SMTP sin configurar; mensaje guardado en outbox #{outbox_id}")
         return False
 
-    if not _deliver_smtp(to_email, subject, body):
-        return False
+    if background is not None:
+        background.add_task(deliver_outbox, outbox_id)
+        return True
 
-    _mark_sent(outbox_id)
-    return True
+    return deliver_outbox(outbox_id)
 
 
 def send_verification(
@@ -193,6 +248,7 @@ def send_verification(
     company_id: int | None = None,
     company_name: str | None = None,
     lang: str = "es",
+    background=None,
 ) -> bool:
     code = i18n.pick_lang(explicit=lang)
     link = f"{config.PUBLIC_URL}/api/auth/verify?token={token}&lang={code}"
@@ -211,6 +267,7 @@ def send_verification(
         i18n.tr(code, "verify_subject", app=config.APP_NAME),
         body,
         company_id=company_id,
+        background=background,
     )
 
 
@@ -222,6 +279,7 @@ def send_invitation(
     *,
     company_id: int | None = None,
     lang: str = "es",
+    background=None,
 ) -> bool:
     code = i18n.pick_lang(explicit=lang)
     body = i18n.tr(
@@ -239,6 +297,7 @@ def send_invitation(
         i18n.tr(code, "invite_subject", company=company_name, app=config.APP_NAME),
         body,
         company_id=company_id,
+        background=background,
     )
 
 
@@ -251,6 +310,7 @@ def send_invitation_link(
     *,
     company_id: int | None = None,
     lang: str = "es",
+    background=None,
 ) -> bool:
     code = i18n.pick_lang(explicit=lang)
     link = f"{config.PUBLIC_URL}/#/reset?token={token}"
@@ -268,6 +328,7 @@ def send_invitation_link(
         i18n.tr(code, "invite_link_subject", company=company_name, app=config.APP_NAME),
         body,
         company_id=company_id,
+        background=background,
     )
 
 
@@ -278,6 +339,7 @@ def send_password_reset(
     *,
     company_id: int | None = None,
     lang: str = "es",
+    background=None,
 ) -> bool:
     code = i18n.pick_lang(explicit=lang)
     link = f"{config.PUBLIC_URL}/#/reset?token={token}"
@@ -293,4 +355,5 @@ def send_password_reset(
         i18n.tr(code, "reset_subject", app=config.APP_NAME),
         body,
         company_id=company_id,
+        background=background,
     )

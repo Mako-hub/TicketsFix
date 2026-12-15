@@ -77,11 +77,11 @@ def test_equipment_crud_permissions_and_isolation(client):
         # El endpoint responde 200 pero solo con sus equipos propios (no los de Pedro)
         req_items = tc_req.get("/api/equipment").json()["items"]
         assert all(it["client_id"] != cli["id"] for it in req_items)
-        # No puede ver ni editar el equipo de otro cliente
+        # No puede ver (404) ni editar (403, solo staff) el equipo de otro cliente
         assert tc_req.get(f"/api/equipment/{equip['id']}").status_code == 404
         assert tc_req.patch(
             f"/api/equipment/{equip['id']}", headers=req_headers, json={"notes": "hack"}
-        ).status_code == 404
+        ).status_code == 403
 
     # 5. Empresa B no ve ni puede tocar clientes ni equipos de Empresa A
     tc_b, headers_b, body_b = _register_and_verify(
@@ -186,3 +186,24 @@ def test_prontofix_id_normalization_and_ticket_exposure(client):
 
     # Limpieza
     assert client.delete(f"/api/clients/{cli['id']}", headers=headers).status_code == 200
+
+
+def test_equipment_write_requires_staff(client):
+    """El portal (requester) solo puede LEER equipos: crear/editar/borrar es de staff."""
+    a_headers = login(client, "admin")
+    listing = client.get("/api/equipment", headers=a_headers)
+    assert listing.status_code == 200
+    items = listing.json()["items"]
+
+    with TestClient(app) as tc_req:
+        r_headers = login(tc_req, "requester")
+
+        create = tc_req.post("/api/equipment", headers=r_headers, json={"name": "No debería crearse"})
+        assert create.status_code == 403, create.text
+
+        if items:
+            eid = items[0]["id"]
+            patch = tc_req.patch(f"/api/equipment/{eid}", headers=r_headers, json={"notes": "hacked"})
+            assert patch.status_code == 403, patch.text
+            delete = tc_req.delete(f"/api/equipment/{eid}", headers=r_headers)
+            assert delete.status_code == 403, delete.text

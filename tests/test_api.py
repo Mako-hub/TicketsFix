@@ -502,3 +502,69 @@ def test_forgot_email_send_rate_limit(client):
     # Otra IP no se ve afectada
     other = client.post("/api/auth/forgot", json={"email": email})
     assert other.status_code == 200
+
+
+def test_client_unique_per_requester_and_me_stable(client):
+    """Un usuario del portal tiene UNA sola ficha de cliente (índice único)."""
+    r_headers = login(client, "requester")
+
+    first = client.get("/api/clients/me", headers=r_headers)
+    assert first.status_code == 200, first.text
+    second = client.get("/api/clients/me", headers=r_headers)
+    assert second.json()["client"]["id"] == first.json()["client"]["id"]
+
+    from app.db import connect
+
+    conn = connect()
+    try:
+        idx = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'idx_clients_requester'"
+        ).fetchone()
+        assert idx, "falta el índice único clients(company_id, requester_id)"
+        row = conn.execute(
+            "SELECT company_id, requester_id, id FROM clients "
+            "WHERE requester_id IS NOT NULL LIMIT 1"
+        ).fetchone()
+        assert row is not None
+        import sqlite3 as _sq
+
+        try:
+            conn.execute(
+                "INSERT INTO clients (company_id, name, requester_id, created_at, updated_at) "
+                "VALUES (?, 'Duplicado', ?, '2026-01-01T00:00:00', '2026-01-01T00:00:00')",
+                (row["company_id"], row["requester_id"]),
+            )
+        except _sq.IntegrityError:
+            pass
+        else:
+            raise AssertionError("el índice único no impide clientes duplicados")
+        conn.rollback()
+    finally:
+        conn.close()
+
+
+def test_smtp_failure_marks_outbox_failed(client, monkeypatch):
+    """Si el SMTP falla tras los reintentos, el outbox queda en 'failed' (no 'queued' eterno)."""
+    from app.services import mailer
+
+    monkeypatch.setattr(mailer, "smtp_configured", lambda: True)
+    monkeypatch.setattr(mailer, "_deliver_smtp", lambda *a, **k: False)
+    monkeypatch.setattr(mailer, "DELIVERY_BACKOFF", (0.0, 0.0))
+
+    outbox_id = mailer._log_outbox("prueba@example.com", "Asunto", "Cuerpo")
+    assert mailer.deliver_outbox(outbox_id) is False
+
+    from app.db import connect
+
+    conn = connect()
+    try:
+        status = conn.execute(
+            "SELECT status FROM email_outbox WHERE id = ?", (outbox_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert status == "failed", f"status={status}"
+
+    # Y un reintento posterior sobre 'failed' no se reenvía a ciegas
+    assert mailer.deliver_outbox(outbox_id) is False

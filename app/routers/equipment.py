@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from fastapi import APIRouter, HTTPException
 
 from app import config, security
-from app.deps import CurrentUser, Db
+from app.deps import CurrentUser, Db, StaffUser
 from app.models import EquipmentIn, EquipmentUpdateIn
 from app.services import clients as clients_service
 from app.services import tenants
@@ -345,7 +345,7 @@ def get_equipment(equipment_id: int, user: CurrentUser, db: Db) -> dict:
 
 
 @router.post("/equipment", status_code=201)
-def create_equipment(payload: EquipmentIn, user: CurrentUser, db: Db) -> dict:
+def create_equipment(payload: EquipmentIn, user: StaffUser, db: Db) -> dict:
     company_id = user["company_id"]
     client_scope = _requester_client_id(db, user)
     if client_scope is not None:
@@ -399,7 +399,7 @@ def create_equipment(payload: EquipmentIn, user: CurrentUser, db: Db) -> dict:
 
 @router.patch("/equipment/{equipment_id}")
 def update_equipment(
-    equipment_id: int, payload: EquipmentUpdateIn, user: CurrentUser, db: Db
+    equipment_id: int, payload: EquipmentUpdateIn, user: StaffUser, db: Db
 ) -> dict:
     company_id = user["company_id"]
     client_scope = _requester_client_id(db, user)
@@ -479,7 +479,7 @@ def update_equipment(
 
 
 @router.delete("/equipment/{equipment_id}")
-def delete_equipment(equipment_id: int, user: CurrentUser, db: Db) -> dict:
+def delete_equipment(equipment_id: int, user: StaffUser, db: Db) -> dict:
     company_id = user["company_id"]
     extra, extra_params = _scope_clause(user, _requester_client_id(db, user), alias="equipment")
     row = db.execute(

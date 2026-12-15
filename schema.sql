@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS email_outbox (
     to_email   TEXT NOT NULL,
     subject    TEXT NOT NULL,
     body       TEXT NOT NULL,
-    status     TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent')),
+    status     TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed')),
     created_at TEXT NOT NULL
 );
 
@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS clients (
 );
 CREATE INDEX IF NOT EXISTS idx_clients_company ON clients(company_id);
 CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(company_id, name COLLATE NOCASE);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_requester ON clients(company_id, requester_id);
 
 -- Equipos que pertenecen a un cliente (no a la empresa).
 CREATE TABLE IF NOT EXISTS equipment (

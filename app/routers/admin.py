@@ -6,7 +6,7 @@ import json
 import sqlite3
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import Response
 
 from app import config, i18n, security
@@ -91,7 +91,13 @@ def list_users(
 
 
 @router.post("/users", status_code=201)
-def create_user(payload: UserCreateIn, request: Request, admin: AdminUser, db: Db) -> dict:
+def create_user(
+    payload: UserCreateIn,
+    request: Request,
+    background: BackgroundTasks,
+    admin: AdminUser,
+    db: Db,
+) -> dict:
     lang = i18n.request_lang(request)
     company_id = admin["company_id"]
     existing = db.execute("SELECT id FROM users WHERE email = ?", (payload.email,)).fetchone()
@@ -148,6 +154,7 @@ def create_user(payload: UserCreateIn, request: Request, admin: AdminUser, db: D
             invite_token,
             company_id=company_id,
             lang=lang,
+            background=background,
         )
     else:
         mailer.send_invitation(
@@ -157,6 +164,7 @@ def create_user(payload: UserCreateIn, request: Request, admin: AdminUser, db: D
             role_label,
             company_id=company_id,
             lang=lang,
+            background=background,
         )
     row = db.execute("SELECT * FROM users WHERE id = ?", (new_user_id,)).fetchone()
     return {"user": _serialize_user(row), "invited_by_link": invited_by_link}

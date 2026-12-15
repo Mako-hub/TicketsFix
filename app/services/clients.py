@@ -68,17 +68,29 @@ def find_or_create_for_user(conn: sqlite3.Connection, user: dict) -> sqlite3.Row
 
     now = now_iso()
     with conn:
-        cur = conn.execute(
-            "INSERT INTO clients (company_id, name, contact_name, email, requester_id, "
-            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                company_id,
-                user["name"],
-                user["name"],
-                user.get("email"),
-                user["id"],
-                now,
-                now,
-            ),
-        )
-    return load_client(conn, company_id, int(cur.lastrowid))
+        try:
+            cur = conn.execute(
+                "INSERT INTO clients (company_id, name, contact_name, email, requester_id, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    company_id,
+                    user["name"],
+                    user["name"],
+                    user.get("email"),
+                    user["id"],
+                    now,
+                    now,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            # Otra petición creó la ficha a la vez (índice único company_id+requester_id).
+            cur = None
+    if cur is not None and cur.lastrowid:
+        return load_client(conn, company_id, int(cur.lastrowid))
+    row = conn.execute(
+        "SELECT id FROM clients WHERE company_id = ? AND requester_id = ?",
+        (company_id, user["id"]),
+    ).fetchone()
+    if row is None:  # pragma: no cover - defensa ante datos incoherentes
+        raise HTTPException(status_code=409, detail="err_client_conflict")
+    return load_client(conn, company_id, int(row["id"]))

@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from app import config, i18n, security
 from app.deps import Db, SuperAdmin
@@ -65,7 +65,11 @@ def list_companies(_admin: SuperAdmin, db: Db) -> dict:
 
 @router.post("/companies", status_code=201)
 def create_company(
-    payload: CompanyCreateIn, request: Request, _admin: SuperAdmin, db: Db
+    payload: CompanyCreateIn,
+    request: Request,
+    background: BackgroundTasks,
+    _admin: SuperAdmin,
+    db: Db,
 ) -> dict:
     lang = i18n.request_lang(request)
     existing = db.execute(
@@ -105,6 +109,7 @@ def create_company(
         i18n.ROLE_LABELS.get(lang, i18n.ROLE_LABELS["es"])["admin"],
         company_id=company_id,
         lang=lang,
+        background=background,
     )
 
     row = db.execute(

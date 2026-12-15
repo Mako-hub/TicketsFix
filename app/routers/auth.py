@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 
 from app import config, i18n, security
@@ -86,6 +86,7 @@ def _issue_verification(
     company_id: int | None = None,
     company_name: str | None = None,
     lang: str = "es",
+    background: BackgroundTasks | None = None,
 ) -> str:
     token = security.new_token()
     expires = security.utcnow() + timedelta(hours=config.VERIFY_HOURS)
@@ -97,7 +98,13 @@ def _issue_verification(
             (security.token_hash(token), user_id, email, security.now_iso(), security.iso(expires)),
         )
     mailer.send_verification(
-        email, name, token, company_id=company_id, company_name=company_name, lang=lang
+        email,
+        name,
+        token,
+        company_id=company_id,
+        company_name=company_name,
+        lang=lang,
+        background=background,
     )
     return token
 
@@ -145,7 +152,9 @@ def _verify_page(
 
 
 @router.post("/register", status_code=201)
-def register(payload: RegisterIn, request: Request, db: Db) -> dict:
+def register(
+    payload: RegisterIn, request: Request, background: BackgroundTasks, db: Db
+) -> dict:
     lang = i18n.request_lang(request)
     if not config.REGISTRATION_OPEN:
         raise HTTPException(status_code=403, detail=i18n.tr(lang, "err_reg_closed"))
@@ -177,6 +186,7 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
             company_id=row["company_id"],
             company_name=row["company_name"],
             lang=lang,
+            background=background,
         )
         _record_send(key)  # cuenta los envíos: evita bombardeo ilimitado de correo
         return {
@@ -212,6 +222,7 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
         company_id=company_id,
         company_name=company["name"],
         lang=lang,
+        background=background,
     )
     _record_send(key)  # cuenta el envío: limita altas/correos por IP
     return {
@@ -222,7 +233,13 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
 
 
 @router.post("/join/{slug}", status_code=201)
-def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) -> dict:
+def join_company(
+    slug: str,
+    payload: JoinCompanyIn,
+    request: Request,
+    background: BackgroundTasks,
+    db: Db,
+) -> dict:
     lang = i18n.request_lang(request)
     key = f"join|{client_ip(request)}"
     if _is_blocked(key) or _send_blocked(key):
@@ -256,7 +273,9 @@ def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) ->
             company_id=company_id,
             company_name=company["name"],
             lang=lang,
+            background=background,
         )
+        _record_send(key)  # cuenta el reenvío: evita spam de verificación
         return {
             "ok": True,
             "mail_sent": mailer.smtp_configured(),
@@ -284,6 +303,7 @@ def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) ->
         company_id=company_id,
         company_name=company["name"],
         lang=lang,
+        background=background,
     )
     _record_send(key)  # cuenta el envío: limita altas por IP
     return {
@@ -294,7 +314,9 @@ def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) ->
 
 
 @router.post("/resend")
-def resend_verification(payload: ResendIn, request: Request, db: Db) -> dict:
+def resend_verification(
+    payload: ResendIn, request: Request, background: BackgroundTasks, db: Db
+) -> dict:
     lang = i18n.request_lang(request)
     key = f"resend|{client_ip(request)}"
     if _is_blocked(key) or _send_blocked(key):
@@ -316,6 +338,7 @@ def resend_verification(payload: ResendIn, request: Request, db: Db) -> dict:
             company_id=row["company_id"],
             company_name=row["company_name"],
             lang=lang,
+            background=background,
         )
         _record_send(key)  # cuenta el reenvío: evita spam de verificación
     else:
@@ -495,7 +518,9 @@ def change_password(payload: PasswordChangeIn, request: Request, user: CurrentUs
 
 
 @router.post("/forgot")
-def forgot_password(payload: ForgotPasswordIn, request: Request, db: Db) -> dict:
+def forgot_password(
+    payload: ForgotPasswordIn, request: Request, background: BackgroundTasks, db: Db
+) -> dict:
     lang = i18n.request_lang(request)
     key = f"forgot|{client_ip(request)}"
     if _is_blocked(key) or _send_blocked(key):
@@ -527,6 +552,7 @@ def forgot_password(payload: ForgotPasswordIn, request: Request, db: Db) -> dict
             token,
             company_id=row["company_id"],
             lang=lang,
+            background=background,
         )
         _record_send(key)  # cuenta el envío: evita spam de reset y DoS del token
     else:

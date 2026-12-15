@@ -511,7 +511,58 @@ def _migrate(conn: sqlite3.Connection) -> None:
             "ON equipment(company_id, prontofix_id)"
         )
 
-        conn.execute("PRAGMA user_version = 8")
+        # v9: un solo cliente por usuario del portal. Fusiona fichas duplicadas
+        # (carrera check-then-insert) y después impone el índice único.
+        dup_rows = conn.execute(
+            "SELECT MIN(id) AS keep_id, company_id, requester_id FROM clients "
+            "WHERE requester_id IS NOT NULL "
+            "GROUP BY company_id, requester_id HAVING COUNT(*) > 1"
+        ).fetchall()
+        for keep_id, dup_company, dup_requester in dup_rows:
+            others = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT id FROM clients WHERE company_id = ? AND requester_id = ? "
+                    "AND id != ?",
+                    (dup_company, dup_requester, keep_id),
+                )
+            ]
+            for old_id in others:
+                conn.execute(
+                    "UPDATE tickets SET client_id = ? WHERE company_id = ? AND client_id = ?",
+                    (keep_id, dup_company, old_id),
+                )
+                conn.execute(
+                    "UPDATE equipment SET client_id = ? WHERE company_id = ? AND client_id = ?",
+                    (keep_id, dup_company, old_id),
+                )
+                conn.execute("DELETE FROM clients WHERE id = ?", (old_id,))
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_requester "
+            "ON clients(company_id, requester_id)"
+        )
+        # Amplía el estado del outbox para poder marcar fallos de SMTP.
+        outbox_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'email_outbox'"
+        ).fetchone()
+        if outbox_sql and "'failed'" not in (outbox_sql[0] or ""):
+            conn.execute("ALTER TABLE email_outbox RENAME TO email_outbox_old")
+            conn.execute(
+                "CREATE TABLE email_outbox ("
+                " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                " company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,"
+                " to_email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,"
+                " status TEXT NOT NULL DEFAULT 'queued' "
+                "   CHECK (status IN ('queued', 'sent', 'failed')),"
+                " created_at TEXT NOT NULL)"
+            )
+            conn.execute(
+                "INSERT INTO email_outbox (id, company_id, to_email, subject, body, status, created_at) "
+                "SELECT id, company_id, to_email, subject, body, status, created_at FROM email_outbox_old"
+            )
+            conn.execute("DROP TABLE email_outbox_old")
+
+        conn.execute("PRAGMA user_version = 9")
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON")
