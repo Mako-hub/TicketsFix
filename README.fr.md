@@ -19,9 +19,9 @@ FastAPI + SQLite (WAL) + SPA vanilla en modules ES sans dépendances frontend, s
 | --- | --- |
 | ![Tickets](docs/screenshots/tickets.png) | ![Connexion](docs/screenshots/login.png) |
 
-| Paramètres | Mode sombre |
+| Paramètres (Mode clair) | Clients & Matériel |
 | --- | --- |
-| ![Paramètres](docs/screenshots/settings.png) | ![Mode sombre](docs/screenshots/dark.png) |
+| ![Paramètres](docs/screenshots/settings.png) | ![Clients & Matériel](docs/screenshots/dark.png) |
 
 ---
 

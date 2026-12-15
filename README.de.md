@@ -19,9 +19,9 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 | --- | --- |
 | ![Tickets](docs/screenshots/tickets.png) | ![Anmeldung](docs/screenshots/login.png) |
 
-| Einstellungen | Dunkelmodus |
+| Einstellungen (Hellmodus) | Kunden & Hardware |
 | --- | --- |
-| ![Einstellungen](docs/screenshots/settings.png) | ![Dunkelmodus](docs/screenshots/dark.png) |
+| ![Einstellungen](docs/screenshots/settings.png) | ![Kunden & Hardware](docs/screenshots/dark.png) |
 
 ---
 
