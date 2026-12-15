@@ -13,15 +13,15 @@ FastAPI + SQLite (WAL) + SPA vanilla ES-modules sin dependencias externas, sin O
 
 | Panel | Ticket |
 | --- | --- |
-| ![Panel](docs/screenshots/dashboard.png) | ![Ticket](docs/screenshots/ticket.png) |
+| ![Panel](docs/screenshots/dashboard-en.png) | ![Ticket](docs/screenshots/ticket-en.png) |
 
 | Tickets | Acceso |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets.png) | ![Login](docs/screenshots/login.png) |
+| ![Tickets](docs/screenshots/tickets-en.png) | ![Login](docs/screenshots/login-en.png) |
 
 | Ajustes (Modo claro) | Clientes y Equipos |
 | --- | --- |
-| ![Ajustes](docs/screenshots/settings.png) | ![Clientes y Equipos](docs/screenshots/dark.png) |
+| ![Ajustes](docs/screenshots/settings-light-en.png) | ![Clientes y Equipos](docs/screenshots/clients-en.png) |
 
 ---
 
