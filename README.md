@@ -39,7 +39,7 @@ FastAPI + SQLite + una SPA sin dependencias externas. Sin frameworks de frontend
 - **Acciones masivas**: asignar, cambiar estado o prioridad sobre varios tickets.
 - **Búsqueda global** y filtros combinables (texto, estado, prioridad, categoría, agente) con URL compartible.
 - **Panel de métricas**: KPIs, volumen de 14 días, distribución por estado, carga del equipo, cumplimiento de SLA y tickets críticos.
-- **Bandeja de notificaciones** en la app + **correo simulado** (outbox) para cada evento relevante.
+- **Bandeja de notificaciones** en la app + **envío real de correo por SMTP** (verificación, invitaciones, restablecimiento y avisos de ticket), con copia registrada en el outbox.
 - **Auditoría**: cada cambio queda registrado con actor, campo, valor anterior y nuevo.
 - **Roles**: `admin`, `agent`, `requester`. El cliente solo ve sus propios tickets (404 en lugar de 403 para no filtrar existencia).
 - **Perfil**: edición de nombre/puesto y cambio de contraseña (cierra las demás sesiones).
@@ -235,15 +235,14 @@ Para una instalación limpia: `TF_SEED=0 TF_DEMO=0 ./run.sh` y crea el primer ad
 - **SLA congelado por ticket**: cambiar una política no reescribe el pasado; cada ticket conserva el objetivo con el que nació.
 - **404 para tickets ajenos**: evita revelar la existencia de recursos a clientes.
 - **Sin build de frontend**: módulos ES nativos, CSS con custom properties y un único archivo de diseño. Se sirve tal cual.
-- **Correo simulado**: el outbox demuestra el flujo sin exigir credenciales ni enviar nada real.
+- **Correo real por SMTP**: si `TF_SMTP_HOST` está configurado, el mensaje se entrega por SMTP (SSL/STARTTLS); el outbox guarda siempre una copia de cada envío para auditarlo.
 - **Demo determinista**: semilla 42 para que las métricas y capturas sean reproducibles.
 
-## Límites conocidos
+## Notas técnicas
 
-- No hay envío real de correo: los mensajes se guardan en el outbox.
-- Los adjuntos se almacenan en disco local; para producción conviene un almacén de objetos.
-- SQLite es adecuado para un equipo; para alta concurrencia, migrar la capa de datos a PostgreSQL.
-- No incluye WebSockets: las notificaciones se refrescan por sondeo cada 60 s.
+- **Correo**: funciona de serie; solo hace falta completar las variables `TF_SMTP_*` para que salga a Internet. Sin configurar, cada mensaje queda registrado en el outbox (nunca se pierde).
+- Los adjuntos se guardan en disco local junto a los datos, con límite de tamaño y lista blanca de extensiones.
+- Las notificaciones se refrescan por sondeo cada 60 s.
 
 ---
 
