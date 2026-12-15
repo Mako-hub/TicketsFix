@@ -54,11 +54,15 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    debug = os.environ.get("TF_DEBUG", "0") == "1"
     application = FastAPI(
         title="TicketsFix API",
         version=config.VERSION,
         description="Sistema de tickets con SLA, auditoría y notificaciones.",
         lifespan=lifespan,
+        docs_url="/docs" if debug else None,
+        redoc_url="/redoc" if debug else None,
+        openapi_url="/openapi.json" if debug else None,
     )
     application.add_middleware(GZipMiddleware, minimum_size=900)
 

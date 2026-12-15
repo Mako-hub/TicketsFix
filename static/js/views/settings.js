@@ -76,13 +76,20 @@ function categoryModal(category, onSaved) {
 }
 
 export async function renderSettings(route) {
-  const [settingsData, categoriesData, slaData, outboxData, activityData] = await Promise.all([
+  const results = await Promise.allSettled([
     api("/settings"),
     api("/categories"),
     api("/sla-policies"),
     api("/admin/outbox?limit=30"),
     api("/admin/activity?limit=30"),
   ]);
+  if (results[0].status === "rejected") throw results[0].reason;
+  const val = (i, fallback) => (results[i].status === "fulfilled" ? results[i].value : fallback);
+  const settingsData = val(0, {});
+  const categoriesData = val(1, { items: [] });
+  const slaData = val(2, { items: [] });
+  const outboxData = val(3, { items: [] });
+  const activityData = val(4, { items: [] });
 
   const TABS = getTabs();
   const settings = settingsData;
@@ -102,10 +109,10 @@ export async function renderSettings(route) {
     </div>
 
     <div class="settings-grid">
-      <nav class="card settings-nav" aria-label="${t("set_title")}">
+      <nav class="card settings-nav" role="tablist" aria-label="${t("set_title")}">
         ${TABS.map(
           (tab) => ui.html`
-            <button data-tab="${tab.id}" class="${tab.id === activeTab ? "active" : ""}">
+            <button role="tab" aria-selected="${tab.id === activeTab ? "true" : "false"}" data-tab="${tab.id}" class="${tab.id === activeTab ? "active" : ""}">
               ${ui.icon(tab.icon)}${tab.label}
             </button>
           `
@@ -313,7 +320,11 @@ export async function renderSettings(route) {
     mount(view) {
       view.querySelectorAll("[data-tab]").forEach((button) => {
         button.addEventListener("click", () => {
-          view.querySelectorAll("[data-tab]").forEach((node) => node.classList.toggle("active", node === button));
+          view.querySelectorAll("[data-tab]").forEach((node) => {
+            const selected = node === button;
+            node.classList.toggle("active", selected);
+            node.setAttribute("aria-selected", selected ? "true" : "false");
+          });
           view.querySelectorAll("[data-panel]").forEach((panel) => {
             panel.hidden = panel.dataset.panel !== button.dataset.tab;
           });

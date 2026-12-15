@@ -298,7 +298,7 @@ attachments_router = APIRouter(prefix="/api/attachments", tags=["attachments"])
 @attachments_router.get("/{attachment_id}")
 def download_attachment(attachment_id: int, user: CurrentUser, db: Db) -> FileResponse:
     row = db.execute(
-        "SELECT a.*, t.requester_id, t.company_id FROM attachments a "
+        "SELECT a.*, t.requester_id, t.client_id, t.company_id FROM attachments a "
         "JOIN tickets t ON t.id = a.ticket_id "
         "WHERE a.id = ? AND t.company_id = ?",
         (attachment_id, user["company_id"]),
@@ -306,13 +306,23 @@ def download_attachment(attachment_id: int, user: CurrentUser, db: Db) -> FileRe
     if row is None:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado")
     if user["role"] == "requester" and row["requester_id"] != user["id"]:
-        raise HTTPException(status_code=404, detail="Adjunto no encontrado")
+        allowed_via_client = False
+        if row["client_id"] is not None:
+            owner = db.execute(
+                "SELECT 1 FROM clients WHERE id = ? AND company_id = ? AND requester_id = ?",
+                (row["client_id"], user["company_id"], user["id"]),
+            ).fetchone()
+            allowed_via_client = owner is not None
+        if not allowed_via_client:
+            raise HTTPException(status_code=404, detail="Adjunto no encontrado")
     path = config.UPLOAD_DIR / row["stored_name"]
     if not path.exists():
         raise HTTPException(status_code=404, detail="El archivo ya no está disponible")
+    raw_ct = (row["content_type"] or "").split(";")[0].strip().lower()
+    media_type = raw_ct if raw_ct in config.ALLOWED_UPLOAD_TYPES else "application/octet-stream"
     return FileResponse(
         path,
-        media_type=row["content_type"] or "application/octet-stream",
+        media_type=media_type,
         filename=row["filename"],
         headers={"X-Content-Type-Options": "nosniff"},
     )

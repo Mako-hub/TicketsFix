@@ -121,7 +121,7 @@ export function openClientDetail(client, { onChanged = null } = {}) {
     body: ui.html`
       <div class="equip-detail-head">
         <div>
-          <h3 class="equip-detail-name">${ui.escapeHtml(clientLabel(client))}</h3>
+          <h3 class="equip-detail-name">${clientLabel(client)}</h3>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
             <span class="badge st-open no-dot">${t("cli_equipment_n", { n: client.equipment_count || 0 })}</span>
             <span class="badge st-waiting no-dot">${t("cli_open_tickets_n", { n: client.open_tickets || 0 })}</span>
@@ -134,7 +134,7 @@ export function openClientDetail(client, { onChanged = null } = {}) {
         ${detailRow(t("cli_field_email"), client.email)}
         ${detailRow(t("cli_field_address"), client.address)}
       </div>
-      ${client.notes ? ui.html`<div class="equip-detail-notes"><p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("cli_field_notes")}</p><p style="margin:0;white-space:pre-wrap">${ui.escapeHtml(client.notes)}</p></div>` : ""}
+      ${client.notes ? ui.html`<div class="equip-detail-notes"><p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("cli_field_notes")}</p><p style="margin:0;white-space:pre-wrap">${client.notes}</p></div>` : ""}
       <div class="client-detail-section" id="client-detail-body">
         <p class="muted-text" style="font-size:12px">${t("common_loading")}</p>
       </div>
@@ -177,11 +177,11 @@ export function openClientDetail(client, { onChanged = null } = {}) {
                       return ui.html`
                         <li>
                           <span class="equip-tag">${eq.asset_tag || `#${eq.id}`}</span>
-                          <span class="grow">${ui.escapeHtml(eq.name)}</span>
+                          <span class="grow">${eq.name}</span>
                           ${pfUrl
                             ? ui.html`<a class="btn btn-sm btn-prontofix" href="${pfUrl}" title="${t("pf_connect_title", { id: eq.prontofix_id })}">${ui.icon("zap")}${eq.prontofix_id}</a>`
                             : ""}
-                          <button type="button" class="icon-btn" data-edit-client-equip="${eq.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${ui.escapeHtml(eq.name)}">${ui.icon("edit")}</button>
+                          <button type="button" class="icon-btn" data-edit-client-equip="${eq.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${eq.name}">${ui.icon("edit")}</button>
                         </li>`;
                     }
                   )}
@@ -193,8 +193,8 @@ export function openClientDetail(client, { onChanged = null } = {}) {
                   ${tickets.map(
                     (ticket) => ui.html`
                       <li>
-                        <a class="ref" href="#/tickets/${ticket.id}">${ui.escapeHtml(ticket.ref)}</a>
-                        <span class="grow">${ui.escapeHtml(ticket.subject)}</span>
+                        <a class="ref" href="#/tickets/${ticket.id}">${ticket.ref}</a>
+                        <span class="grow">${ticket.subject}</span>
                         ${ui.statusBadge(ticket.status)}
                       </li>`
                   )}
@@ -227,8 +227,8 @@ function clientRow(item) {
     <tr data-client="${item.id}">
       <td>
         <div style="min-width:0">
-          <button class="equip-name-btn" data-view-client="${item.id}">${ui.escapeHtml(item.name)}</button>
-          ${item.contact_name ? ui.html`<div class="muted-text" style="font-size:12px">${ui.escapeHtml(item.contact_name)}</div>` : ""}
+          <button class="equip-name-btn" data-view-client="${item.id}">${item.name}</button>
+          ${item.contact_name ? ui.html`<div class="muted-text" style="font-size:12px">${item.contact_name}</div>` : ""}
         </div>
       </td>
       <td><span class="muted-text">${item.phone || "—"}</span></td>
@@ -236,9 +236,9 @@ function clientRow(item) {
       <td><span class="badge st-open no-dot">${item.equipment_count || 0}</span></td>
       <td><span class="badge ${ui.raw((item.open_tickets || 0) > 0 ? "st-waiting" : "st-closed")} no-dot">${item.open_tickets || 0}</span></td>
       <td class="nowrap" style="text-align:right">
-        <button class="icon-btn" data-client-ticket="${item.id}" title="${t("cli_open_ticket")}" aria-label="${t("cli_open_ticket")} ${ui.escapeHtml(item.name)}">${ui.icon("ticket")}</button>
-        <button class="icon-btn" data-edit-client="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${ui.escapeHtml(item.name)}">${ui.icon("edit")}</button>
-        <button class="icon-btn" data-delete-client="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${ui.escapeHtml(item.name)}" style="color:var(--danger)">${ui.icon("trash")}</button>
+        <button class="icon-btn" data-client-ticket="${item.id}" title="${t("cli_open_ticket")}" aria-label="${t("cli_open_ticket")} ${item.name}">${ui.icon("ticket")}</button>
+        <button class="icon-btn" data-edit-client="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
+        <button class="icon-btn" data-delete-client="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}" style="color:var(--danger)">${ui.icon("trash")}</button>
       </td>
     </tr>
   `;

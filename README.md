@@ -106,7 +106,7 @@ python3 -m venv .venv
 La suite usa una base de datos temporal aislada y cubre: acceso y sesión, CSRF, permisos por rol, aislamiento de clientes, ciclo de vida y auditoría, comentarios internos, adjuntos (subida, descarga y rechazo), acciones masivas, administración de usuarios/categorías/SLA/ajustes, notificaciones, cabeceras de seguridad y perfil.
 
 ```
-16 passed, 1 skipped
+49 passed, 1 skipped
 ```
 
 El test omitido solo se salta si la demo no contiene tickets resueltos del cliente; con la semilla por defecto se ejecuta.
@@ -215,13 +215,14 @@ Guía completa, paso a paso: **[deploy/README.md](deploy/README.md)**.
 
 ## Configuración
 
-| Variable | Por defecto | Descripción || --- | --- | --- |
+| Variable | Por defecto | Descripción |
+| --- | --- | --- |
 | `TF_HOST` / `TF_PORT` | `127.0.0.1` / `8000` | Dirección del servidor (`run.sh`) |
 | `TF_DATA_DIR` | `./data` | Directorio de datos |
 | `TF_DB` | `$TF_DATA_DIR/tickets.db` | Ruta de la base de datos |
 | `TF_UPLOAD_DIR` | `$TF_DATA_DIR/uploads` | Adjuntos |
-| `TF_SEED` | `1` | Carga la demo si la base está vacía |
-| `TF_DEMO` | `1` | Muestra las cuentas demo en el acceso |
+| `TF_SEED` | `0` | `1` para cargar la demo si la base está vacía |
+| `TF_DEMO` | `0` | `1` para mostrar cuentas demo en el acceso |
 | `TF_COOKIE_SECURE` | `0` | `1` para exigir HTTPS en la cookie |
 | `TF_SESSION_DAYS` | `7` | Duración de la sesión |
 

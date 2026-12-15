@@ -219,6 +219,7 @@ cat > /etc/caddy/Caddyfile <<EOF
 # Generado por TicketsFix · $(date -u +%Y-%m-%dT%H:%M:%SZ)
 $DOMAIN {
 	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	# Límite de cuerpo: evita OOM del worker con payloads gigantes
 	request_body {
 		max_size 20mb

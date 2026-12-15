@@ -86,7 +86,9 @@ def set_tags(conn: sqlite3.Connection, ticket_id: int, tags: list[str]) -> list[
         if not name or name in clean:
             continue
         conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (name,))
-        tag = conn.execute("SELECT id FROM tags WHERE name = ?", (name,)).fetchone()
+        tag = conn.execute(
+            "SELECT id FROM tags WHERE name = ? COLLATE NOCASE", (name,)
+        ).fetchone()
         if tag:
             conn.execute(
                 "INSERT OR IGNORE INTO ticket_tags (ticket_id, tag_id) VALUES (?, ?)",
@@ -153,6 +155,7 @@ def list_tickets(
     view: str | None = None,
     page: int = 1,
     per_page: int = 15,
+    with_total: bool = True,
 ) -> dict:
     now = utcnow()
     now_s = iso(now)
@@ -244,13 +247,17 @@ def list_tickets(
         params.extend([now_s, now_s, now_s, now_s])
 
     clause = (" WHERE " + " AND ".join(where)) if where else ""
-    total = conn.execute(
-        "SELECT COUNT(*) AS n FROM tickets t"
-        " LEFT JOIN clients cl ON cl.id = t.client_id"
-        " LEFT JOIN equipment e ON e.id = t.equipment_id"
-        + clause,
-        params,
-    ).fetchone()["n"]
+    total = (
+        conn.execute(
+            "SELECT COUNT(*) AS n FROM tickets t"
+            " LEFT JOIN clients cl ON cl.id = t.client_id"
+            " LEFT JOIN equipment e ON e.id = t.equipment_id"
+            + clause,
+            params,
+        ).fetchone()["n"]
+        if with_total
+        else None
+    )
 
     page, per_page, offset = _paginate(page, per_page)
     order = SORT_MAP.get(sort, SORT_MAP["updated"])
@@ -276,10 +283,11 @@ def list_tickets(
         )
         for row in rows
     ]
-    pages = max(1, (total + per_page - 1) // per_page)
+    resolved_total = len(items) if total is None else total
+    pages = max(1, (resolved_total + per_page - 1) // per_page)
     return {
         "items": items,
-        "total": total,
+        "total": resolved_total,
         "page": min(page, pages),
         "per_page": per_page,
         "pages": pages,

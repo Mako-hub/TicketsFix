@@ -19,8 +19,11 @@ def _serialize(row: sqlite3.Row) -> dict:
 
 
 @router.get("/clients")
-def list_clients(user: StaffUser, db: Db, q: str | None = None) -> dict:
+def list_clients(
+    user: StaffUser, db: Db, q: str | None = None, limit: int = 500
+) -> dict:
     company_id = user["company_id"]
+    capped = min(2000, max(1, limit))
     where = ["c.company_id = ?"]
     params: list[object] = [company_id]
     if q and q.strip():
@@ -35,8 +38,8 @@ def list_clients(user: StaffUser, db: Db, q: str | None = None) -> dict:
         clients_service.CLIENT_SELECT
         + " WHERE "
         + " AND ".join(where)
-        + " ORDER BY c.name COLLATE NOCASE",
-        params,
+        + " ORDER BY c.name COLLATE NOCASE LIMIT ?",
+        [*params, capped],
     ).fetchall()
     return {"items": [_serialize(row) for row in rows]}
 

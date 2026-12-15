@@ -26,6 +26,9 @@ from app.services.tickets import get_setting
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+# Hash ficticio para igualar tiempos de PBKDF2 cuando el email no existe.
+_DUMMY_HASH = security.hash_password("ticketsfix-dummy-timing-guard")
+
 # Simple in-process brute-force protection. Good enough for a single node.
 _ATTEMPTS: dict[str, list[float]] = {}
 _ATTEMPT_LOCK = threading.Lock()
@@ -382,7 +385,7 @@ def verify_email(
 
     with db:
         db.execute(
-            "UPDATE users SET email_verified = 1, is_active = 1 WHERE id = ?",
+            "UPDATE users SET email_verified = 1 WHERE id = ?",
             (row["user_id"],),
         )
         db.execute(
@@ -431,9 +434,9 @@ def login(payload: LoginIn, request: Request, response: Response, db: Db) -> dic
         "FROM users u JOIN companies c ON c.id = u.company_id WHERE u.email = ?",
         (payload.email,),
     ).fetchone()
-    if row is None or not row["is_active"] or not security.verify_password(
-        payload.password, row["password_hash"]
-    ):
+    pw_hash = row["password_hash"] if row is not None else _DUMMY_HASH
+    pw_ok = security.verify_password(payload.password, pw_hash)
+    if row is None or not row["is_active"] or not pw_ok:
         _record_failure(key)
         raise HTTPException(status_code=401, detail=i18n.tr(lang, "err_bad_creds"))
 

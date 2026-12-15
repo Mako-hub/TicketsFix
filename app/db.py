@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
 from app import config
 
+logger = logging.getLogger("ticketsfix.db")
+
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path or config.DB_PATH), timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA busy_timeout = 15000")
     return conn
 
 
@@ -149,6 +151,8 @@ def _rebuild_tickets(conn: sqlite3.Connection, company_id: int) -> None:
     """Reconstruye tickets para cambiar UNIQUE(ref) -> UNIQUE(company_id, ref)."""
     cols = _columns(conn, "tickets")
     has_cid = "company_id" in cols
+    has_client = "client_id" in cols
+    has_equip = "equipment_id" in cols
     conn.execute("DROP TABLE IF EXISTS tickets_new")
     conn.execute(
         "CREATE TABLE tickets_new ("
@@ -166,6 +170,8 @@ def _rebuild_tickets(conn: sqlite3.Connection, company_id: int) -> None:
         " category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,"
         " requester_id INTEGER NOT NULL REFERENCES users(id),"
         " assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+        " client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,"
+        " equipment_id INTEGER REFERENCES equipment(id) ON DELETE SET NULL,"
         " created_at TEXT NOT NULL,"
         " updated_at TEXT NOT NULL,"
         " last_activity_at TEXT NOT NULL,"
@@ -178,15 +184,19 @@ def _rebuild_tickets(conn: sqlite3.Connection, company_id: int) -> None:
         " UNIQUE (company_id, ref))"
     )
     select_cid = "company_id" if has_cid else "?"
+    select_client = "client_id" if has_client else "NULL"
+    select_equip = "equipment_id" if has_equip else "NULL"
     params = () if has_cid else (company_id,)
     conn.execute(
         "INSERT INTO tickets_new ("
         " id, company_id, ref, subject, description, status, priority, source,"
-        " category_id, requester_id, assignee_id, created_at, updated_at, last_activity_at,"
+        " category_id, requester_id, assignee_id, client_id, equipment_id,"
+        " created_at, updated_at, last_activity_at,"
         " first_response_at, resolved_at, closed_at, response_due_at, resolution_due_at, tags_cache"
         ") SELECT "
         f" id, {select_cid}, ref, subject, description, status, priority, source,"
-        " category_id, requester_id, assignee_id, created_at, updated_at, last_activity_at,"
+        f" category_id, requester_id, assignee_id, {select_client}, {select_equip},"
+        " created_at, updated_at, last_activity_at,"
         " first_response_at, resolved_at, closed_at, response_due_at, resolution_due_at, tags_cache"
         " FROM tickets",
         params,
@@ -574,6 +584,7 @@ def init_db(seed: bool = False) -> None:
     schema = config.SCHEMA_PATH.read_text(encoding="utf-8")
     conn = connect()
     try:
+        conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(schema)
         _migrate(conn)
         with conn:
@@ -583,6 +594,9 @@ def init_db(seed: bool = False) -> None:
                     "ON CONFLICT(company_id, key) DO NOTHING",
                     (key, value),
                 )
+        fk_issues = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_issues:
+            logger.error("PRAGMA foreign_key_check encontró %d inconsistencia(s)", len(fk_issues))
         conn.commit()
     finally:
         conn.close()

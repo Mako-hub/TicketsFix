@@ -73,8 +73,8 @@ function clientCell(item) {
   if (!item.client_name) return ui.html`<span class="muted-text">${t("cli_unassigned")}</span>`;
   return ui.html`
     <div style="min-width:0">
-      <div style="font-weight:520">${ui.escapeHtml(item.client_name)}</div>
-      ${item.client_phone ? ui.html`<div class="muted-text" style="font-size:12px">${ui.escapeHtml(item.client_phone)}</div>` : ""}
+      <div style="font-weight:520">${item.client_name}</div>
+      ${item.client_phone ? ui.html`<div class="muted-text" style="font-size:12px">${item.client_phone}</div>` : ""}
     </div>
   `;
 }
@@ -85,22 +85,22 @@ function equipRow(item) {
       <td>
         <div style="min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <button class="equip-name-btn" data-view-equip="${item.id}">${ui.escapeHtml(item.name)}</button>
+            <button class="equip-name-btn" data-view-equip="${item.id}">${item.name}</button>
             ${tagChip(item.asset_tag)}
           </div>
-          ${item.serial_number ? ui.html`<div class="muted-text" style="font-size:12px">${ui.escapeHtml(item.serial_number)}</div>` : ""}
+          ${item.serial_number ? ui.html`<div class="muted-text" style="font-size:12px">${item.serial_number}</div>` : ""}
         </div>
       </td>
       <td>${clientCell(item)}</td>
       <td><span class="muted-text">${kindLabel(item.kind)}</span></td>
-      <td><span class="muted-text">${ui.escapeHtml(brandModel(item))}</span></td>
+      <td><span class="muted-text">${brandModel(item)}</span></td>
       <td>${statusBadge(item.status)}</td>
       <td><span class="badge ${ui.raw((item.tickets_count || 0) > 0 ? "st-waiting" : "st-closed")} no-dot">${item.tickets_count || 0}</span></td>
       <td class="nowrap" style="text-align:right">
-        <button class="icon-btn" data-label-equip="${item.id}" title="${t("equip_label_btn")}" aria-label="${t("equip_label_btn")} ${ui.escapeHtml(item.name)}">${ui.icon("qr")}</button>
-        <button class="icon-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${ui.escapeHtml(item.name)}">${ui.icon("edit")}</button>
+        <button class="icon-btn" data-label-equip="${item.id}" title="${t("equip_label_btn")}" aria-label="${t("equip_label_btn")} ${item.name}">${ui.icon("qr")}</button>
+        <button class="icon-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
         ${isAdmin() ? ui.html`
-          <button class="icon-btn" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${ui.escapeHtml(item.name)}" style="color:var(--danger)">${ui.icon("trash")}</button>` : ""}
+          <button class="icon-btn" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}" style="color:var(--danger)">${ui.icon("trash")}</button>` : ""}
       </td>
     </tr>
   `;
@@ -115,8 +115,8 @@ function labelCard(item) {
       <div class="label-qr">${ui.raw(qrSvg(scanUrl(code), { cellSize: 4, margin: 1 }))}</div>
       <div class="label-meta">
         <span class="equip-tag">${code}</span>
-        <strong>${ui.escapeHtml(item.name)}</strong>
-        ${item.client_name ? ui.html`<small>${ui.escapeHtml(item.client_name)}</small>` : ""}
+        <strong>${item.name}</strong>
+        ${item.client_name ? ui.html`<small>${item.client_name}</small>` : ""}
         ${item.serial_number ? ui.html`<small>${item.serial_number}</small>` : ""}
       </div>
     </div>
@@ -202,7 +202,7 @@ function openEquipDetail(item, { onChanged }) {
     body: ui.html`
       <div class="equip-detail-head">
         <div>
-          <h3 class="equip-detail-name">${ui.escapeHtml(item.name)}</h3>
+          <h3 class="equip-detail-name">${item.name}</h3>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
             ${tagChip(item.asset_tag)}
             ${statusBadge(item.status)}
@@ -217,15 +217,15 @@ function openEquipDetail(item, { onChanged }) {
         ${detailRow(t("equip_field_model"), item.model)}
         ${detailRow(t("equip_field_serial"), item.serial_number)}
         ${detailRow(t("equip_field_barcode"), item.barcode)}
-        ${detailRow(t("equip_col_purchase"), item.purchase_date)}
-        ${detailRow(t("equip_col_warranty"), item.warranty_until)}
+        ${detailRow(t("equip_col_purchase"), item.purchase_date ? ui.fmtDate(item.purchase_date) : null)}
+        ${detailRow(t("equip_col_warranty"), item.warranty_until ? ui.fmtDate(item.warranty_until) : null)}
       </div>
       ${item.client_name ? ui.html`
         <div class="equip-detail-notes">
           <p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("equip_col_client")}</p>
-          <p style="margin:0">${ui.escapeHtml(item.client_name)}${item.client_phone ? ` · ${ui.escapeHtml(item.client_phone)}` : ""}</p>
+          <p style="margin:0">${item.client_name}${item.client_phone ? ` · ${item.client_phone}` : ""}</p>
         </div>` : ""}
-      ${item.notes ? ui.html`<div class="equip-detail-notes"><p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("equip_field_notes")}</p><p style="margin:0;white-space:pre-wrap">${ui.escapeHtml(item.notes)}</p></div>` : ""}
+      ${item.notes ? ui.html`<div class="equip-detail-notes"><p class="muted-text" style="font-size:12px;margin:0 0 4px">${t("equip_field_notes")}</p><p style="margin:0;white-space:pre-wrap">${item.notes}</p></div>` : ""}
     `,
     footer: ui.html`
       <button class="btn" data-cancel>${t("common_close")}</button>
@@ -235,7 +235,10 @@ function openEquipDetail(item, { onChanged }) {
     `,
     onMount(root, close) {
       root.querySelector("[data-cancel]").addEventListener("click", close);
-      root.querySelector("#detail-label").addEventListener("click", () => openLabelModal(item));
+      root.querySelector("#detail-label").addEventListener("click", () => {
+        close();
+        openLabelModal(item);
+      });
       root.querySelector("#detail-ticket").addEventListener("click", async () => {
         close();
         const { openTicketComposer } = await import("./compose.js");
@@ -268,7 +271,7 @@ function equipForm(item, clients, lockClient = false) {
           <select class="select" id="equip-client" required${lockClient ? " disabled" : ""}>
             <option value="">${t("equip_client_ph")}</option>
             ${clients.map(
-              (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === currentClient ? " selected" : "")}>${ui.escapeHtml(client.name)}</option>`
+              (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === currentClient ? " selected" : "")}>${client.name}</option>`
             )}
           </select>
           <span class="hint">${t("equip_client_hint")}</span>
@@ -533,7 +536,7 @@ export async function renderEquipment(route) {
         <select class="select" id="equip-client-filter" aria-label="${t("equip_filter_client")}">
           <option value="">${t("equip_all_clients")}</option>
           ${clients.map(
-            (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === clientFilter ? " selected" : "")}>${ui.escapeHtml(client.name)}</option>`
+            (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === clientFilter ? " selected" : "")}>${client.name}</option>`
           )}
         </select>
         <select class="select" id="equip-status-filter" aria-label="${t("equip_filter_status")}">

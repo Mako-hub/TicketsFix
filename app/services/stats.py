@@ -183,12 +183,14 @@ def dashboard(conn: sqlite3.Connection, user: dict) -> dict:
         if r["n"] > 0
     ]
 
-    recent = list_tickets(conn, user, sort="updated", per_page=7)["items"]
+    recent = list_tickets(conn, user, sort="updated", per_page=7, with_total=False)["items"]
     my_queue = list_tickets(
-        conn, user, view="mine" if is_staff else None, sort="priority", per_page=5
+        conn, user, view="mine" if is_staff else None, sort="priority", per_page=5, with_total=False
     )["items"]
     unassigned_preview = (
-        list_tickets(conn, user, view="unassigned", sort="priority", per_page=5)["items"]
+        list_tickets(
+            conn, user, view="unassigned", sort="priority", per_page=5, with_total=False
+        )["items"]
         if is_staff
         else []
     )

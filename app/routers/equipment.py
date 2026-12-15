@@ -284,8 +284,10 @@ def list_equipment(
     status: str | None = None,
     q: str | None = None,
     client_id: int | None = None,
+    limit: int = 500,
 ) -> dict:
     company_id = user["company_id"]
+    capped = min(2000, max(1, limit))
     where = ["e.company_id = ?"]
     params: list[object] = [company_id]
     client_scope = _requester_client_id(db, user)
@@ -310,8 +312,8 @@ def list_equipment(
         params.extend([like] * 8)
     clause = " WHERE " + " AND ".join(where)
     rows = db.execute(
-        EQUIPMENT_SELECT + clause + " ORDER BY e.name COLLATE NOCASE",
-        params,
+        EQUIPMENT_SELECT + clause + " ORDER BY e.name COLLATE NOCASE LIMIT ?",
+        [*params, capped],
     ).fetchall()
     return {"items": [_serialize_equipment(row) for row in rows]}
 

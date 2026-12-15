@@ -79,12 +79,14 @@ export async function renderTicket(route) {
   const categories = state.meta?.categories || [];
   const agents = state.meta?.agents || [];
   const statusOptions = [ticket.status, ...(TRANSITIONS[ticket.status] || [])];
-  const clients = staff
-    ? (await api("/clients").catch(() => ({ items: [] }))).items || []
-    : [];
-  const clientEquipments = ticket.client
-    ? (await api(`/equipment?client_id=${ticket.client.id}`).catch(() => ({ items: [] }))).items || []
-    : [];
+  const [clientsData, equipData] = await Promise.all([
+    staff ? api("/clients").catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    ticket.client
+      ? api(`/equipment?client_id=${ticket.client.id}`).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
+  ]);
+  const clients = clientsData.items || [];
+  const clientEquipments = equipData.items || [];
   const slaStateLabels = ui.slaStateMap();
   const slaParts = {
     response: { label: t("td_sla_response"), icon: "message" },
@@ -270,11 +272,11 @@ export async function renderTicket(route) {
                 <select class="select" id="prop-client" aria-label="${t("td_client")}">
                   <option value="">${t("comp_client_none")}</option>
                   ${clients.map(
-                    (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === String(ticket.client?.id || "") ? " selected" : "")}>${ui.escapeHtml(client.name)}</option>`
+                    (client) => ui.html`<option value="${client.id}"${ui.raw(String(client.id) === String(ticket.client?.id || "") ? " selected" : "")}>${client.name}</option>`
                   )}
                 </select>
               ` : (ticket.client
-                  ? ui.html`<span class="name">${ui.escapeHtml(ticket.client.name)}</span>`
+                  ? ui.html`<span class="name">${ticket.client.name}</span>`
                   : ui.html`<span class="muted-text">${t("td_no_client")}</span>`)}
             </span>
           </div>
@@ -302,13 +304,13 @@ export async function renderTicket(route) {
                 <select class="select" id="prop-equipment" aria-label="${t("tk_equipment")}"${ticket.client ? "" : " disabled"}>
                   <option value="">${t("comp_equipment_none")}</option>
                   ${clientEquipments.map(
-                    (eq) => ui.html`<option value="${eq.id}"${ui.raw(String(eq.id) === String(ticket.equipment?.id || "") ? " selected" : "")}>${eq.asset_tag ? `${eq.asset_tag} · ` : ""}${ui.escapeHtml(eq.name)}</option>`
+                    (eq) => ui.html`<option value="${eq.id}"${ui.raw(String(eq.id) === String(ticket.equipment?.id || "") ? " selected" : "")}>${eq.asset_tag ? `${eq.asset_tag} · ` : ""}${eq.name}</option>`
                   )}
                 </select>
               ` : (ticket.equipment
                   ? ui.html`<span class="equip-prop">
                       <span class="equip-tag">${ticket.equipment.asset_tag || `#${ticket.equipment.id}`}</span>
-                      <span class="name">${ui.escapeHtml(ticket.equipment.name || "")}</span>
+                      <span class="name">${ticket.equipment.name || ""}</span>
                     </span>`
                   : ui.html`<span class="muted-text">${t("comp_equipment_none")}</span>`)}
             </span>
