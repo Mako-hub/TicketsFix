@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
 from datetime import timedelta
@@ -47,17 +46,30 @@ def _maybe_cleanup(conn) -> None:
         pass
 
 
-def _is_blocked(key: str) -> bool:
+def _is_blocked(key: str, limit: int = MAX_ATTEMPTS) -> bool:
     cutoff = time.time() - WINDOW_SECONDS
     with _ATTEMPT_LOCK:
         recent = [t for t in _ATTEMPTS.get(key, []) if t > cutoff]
         _ATTEMPTS[key] = recent
-        return len(recent) >= MAX_ATTEMPTS
+        return len(recent) >= limit
 
 
 def _record_failure(key: str) -> None:
     with _ATTEMPT_LOCK:
         _ATTEMPTS.setdefault(key, []).append(time.time())
+
+
+# Separate, higher bucket for outbound email (register/join/resend/forgot):
+# blocks SMTP floods without breaking legitimate flows (or the test suite).
+MAX_SENDS = 30
+
+
+def _record_send(key: str) -> None:
+    _record_failure(f"send|{key}")
+
+
+def _send_blocked(key: str) -> bool:
+    return _is_blocked(f"send|{key}", MAX_SENDS)
 
 
 def _clear_failures(key: str) -> None:
@@ -139,7 +151,7 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
         raise HTTPException(status_code=403, detail=i18n.tr(lang, "err_reg_closed"))
 
     key = f"register|{client_ip(request)}"
-    if _is_blocked(key):
+    if _is_blocked(key) or _send_blocked(key):
         raise HTTPException(
             status_code=429,
             detail=i18n.tr(lang, "err_rate_limit"),
@@ -166,14 +178,10 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
             company_name=row["company_name"],
             lang=lang,
         )
+        _record_send(key)  # cuenta los envíos: evita bombardeo ilimitado de correo
         return {
             "ok": True,
             "mail_sent": mailer.smtp_configured(),
-            "company": {
-                "id": row["company_id"],
-                "name": row["company_name"],
-                "slug": row["company_slug"],
-            },
         }
 
     with db:
@@ -205,6 +213,7 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
         company_name=company["name"],
         lang=lang,
     )
+    _record_send(key)  # cuenta el envío: limita altas/correos por IP
     return {
         "ok": True,
         "mail_sent": mailer.smtp_configured(),
@@ -216,7 +225,7 @@ def register(payload: RegisterIn, request: Request, db: Db) -> dict:
 def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) -> dict:
     lang = i18n.request_lang(request)
     key = f"join|{client_ip(request)}"
-    if _is_blocked(key):
+    if _is_blocked(key) or _send_blocked(key):
         raise HTTPException(status_code=429, detail=i18n.tr(lang, "err_rate_limit"))
 
     company = db.execute(
@@ -276,6 +285,7 @@ def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) ->
         company_name=company["name"],
         lang=lang,
     )
+    _record_send(key)  # cuenta el envío: limita altas por IP
     return {
         "ok": True,
         "mail_sent": mailer.smtp_configured(),
@@ -287,7 +297,7 @@ def join_company(slug: str, payload: JoinCompanyIn, request: Request, db: Db) ->
 def resend_verification(payload: ResendIn, request: Request, db: Db) -> dict:
     lang = i18n.request_lang(request)
     key = f"resend|{client_ip(request)}"
-    if _is_blocked(key):
+    if _is_blocked(key) or _send_blocked(key):
         raise HTTPException(
             status_code=429,
             detail=i18n.tr(lang, "err_rate_limit"),
@@ -307,6 +317,7 @@ def resend_verification(payload: ResendIn, request: Request, db: Db) -> dict:
             company_name=row["company_name"],
             lang=lang,
         )
+        _record_send(key)  # cuenta el reenvío: evita spam de verificación
     else:
         _record_failure(key)
     return {"ok": True, "mail_sent": mailer.smtp_configured()}
@@ -487,7 +498,7 @@ def change_password(payload: PasswordChangeIn, request: Request, user: CurrentUs
 def forgot_password(payload: ForgotPasswordIn, request: Request, db: Db) -> dict:
     lang = i18n.request_lang(request)
     key = f"forgot|{client_ip(request)}"
-    if _is_blocked(key):
+    if _is_blocked(key) or _send_blocked(key):
         raise HTTPException(status_code=429, detail=i18n.tr(lang, "err_rate_limit"))
 
     row = db.execute(
@@ -517,6 +528,7 @@ def forgot_password(payload: ForgotPasswordIn, request: Request, db: Db) -> dict
             company_id=row["company_id"],
             lang=lang,
         )
+        _record_send(key)  # cuenta el envío: evita spam de reset y DoS del token
     else:
         _record_failure(key)
     return {"ok": True, "mail_sent": mailer.smtp_configured()}

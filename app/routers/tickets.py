@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, Response
 
 from app import config, i18n
-from app.deps import CurrentUser, Db, load_ticket, staff_user
+from app.deps import CurrentUser, Db, load_ticket
 from app.models import CommentCreateIn, TicketBulkIn, TicketCreateIn, TicketUpdateIn
 from app.security import utcnow
 from app.services import tickets as ticket_service

@@ -478,3 +478,27 @@ def test_patch_tags_only_persists(client):
 
     # Solo tags no debe tocar campos de ticket ni romper el detalle
     assert fresh2.json()["subject"] == ticket["subject"]
+
+
+def test_forgot_email_send_rate_limit(client):
+    """El envío de correos tiene su propio tope por IP (bucket 'send')."""
+    from tests.conftest import DEMO
+
+    spoof = {"X-Forwarded-For": "10.99.88.77"}
+    email = DEMO["admin"][0]
+
+    # Tope de envíos: 30 permitidos, el 31.º bloqueado
+    ok = 0
+    last = None
+    for _ in range(31):
+        last = client.post("/api/auth/forgot", headers=spoof, json={"email": email})
+        if last.status_code == 200:
+            ok += 1
+        else:
+            break
+    assert ok == 30, f"esperaba 30 envíos, llegué a {ok} ({last.status_code})"
+    assert last.status_code == 429
+
+    # Otra IP no se ve afectada
+    other = client.post("/api/auth/forgot", json={"email": email})
+    assert other.status_code == 200

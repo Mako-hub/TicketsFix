@@ -198,6 +198,10 @@ cat > /etc/caddy/Caddyfile <<EOF
 # Generado por TicketsFix · $(date -u +%Y-%m-%dT%H:%M:%SZ)
 $DOMAIN {
 	encode gzip
+	# Límite de cuerpo: evita OOM del worker con payloads gigantes
+	request_body {
+		max_size 20mb
+	}
 	reverse_proxy 127.0.0.1:8000
 }
 EOF

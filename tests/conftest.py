@@ -16,9 +16,9 @@ os.environ["TF_SEED"] = "1"
 os.environ["TF_DEMO"] = "1"
 os.environ["TF_COOKIE_SECURE"] = "0"
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from app.main import app  # noqa: E402
+from app.main import app
 
 DEMO = {
     "admin": ("admin@ticketsfix.app", "Admin123!"),

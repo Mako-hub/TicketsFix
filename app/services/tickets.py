@@ -13,7 +13,8 @@ from fastapi import BackgroundTasks, HTTPException
 from app import config, i18n
 from app.deps import TICKET_SELECT
 from app.security import iso, now_iso, utcnow
-from app.services import clients as clients_service, mailer, tenants
+from app.services import clients as clients_service
+from app.services import mailer, tenants
 from app.services.activity import add_event, enqueue_email, notify, notify_staff
 from app.services.serializers import (
     attachment_item,

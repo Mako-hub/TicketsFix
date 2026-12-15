@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import timedelta
 
-from app.security import iso, now_iso, utcnow
+from app.security import iso, utcnow
 from app.services.tickets import ACTIVE_STATUSES, list_tickets
 
 OVERDUE_SQL = (

@@ -1,0 +1,9 @@
+# Reglas de lint para CI y trabajo local (ruff).
+# E4/E7/E9 = errores de estilo/sintaxis de PEP 8 · F = pyflakes (imports, variables sin usar).
+# Añadir reglas nuevas (SIM, S, RUF…) de forma gradual para no romper CI de golpe.
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+"app/seed.py" = ["F841"]
+"tests/*" = ["F841", "E402"]
