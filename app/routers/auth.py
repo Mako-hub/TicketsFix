@@ -40,6 +40,11 @@ def _maybe_cleanup(conn) -> None:
     if now - _LAST_CLEANUP < 3600:
         return
     _LAST_CLEANUP = now
+    cutoff = now - WINDOW_SECONDS
+    with _ATTEMPT_LOCK:
+        stale = [k for k, ts in _ATTEMPTS.items() if not any(t > cutoff for t in ts)]
+        for k in stale:
+            _ATTEMPTS.pop(k, None)
     try:
         security.cleanup_sessions(conn)
     except Exception:  # noqa: BLE001 - best-effort housekeeping

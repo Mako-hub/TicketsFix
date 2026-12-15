@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 import threading
 from contextlib import asynccontextmanager
@@ -19,6 +20,12 @@ from app.routers import admin, auth, clients, dashboard, equipment, platform, ti
 from app.seed import USERS, seed_demo
 from app.services import mailer
 from app.services.tickets import get_setting
+
+logging.basicConfig(
+    level=getattr(logging, os.environ.get("TF_LOG_LEVEL", "INFO").upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("ticketsfix")
 
 STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_EXEMPT = {
@@ -54,6 +61,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     application.add_middleware(GZipMiddleware, minimum_size=900)
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
     @application.middleware("http")
     async def security_middleware(request: Request, call_next):
@@ -106,8 +118,8 @@ def create_app() -> FastAPI:
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' data: blob:; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            "script-src 'self' https://cdn.jsdelivr.net; font-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; font-src 'self'; "
             "connect-src 'self'; object-src 'none'; base-uri 'self'; "
             "frame-ancestors 'none'; form-action 'self'",
         )

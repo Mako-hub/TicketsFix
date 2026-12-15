@@ -190,7 +190,7 @@ export async function renderTickets(route) {
               <tbody>
                 ${data.items.map(
                   (ticket) => ui.html`
-                    <tr class="clickable" data-ticket="${ticket.id}">
+                    <tr class="clickable" data-ticket="${ticket.id}" tabindex="0">
                       ${staff ? ui.html`<td class="col-check"><input type="checkbox" class="row-check" value="${ticket.id}" aria-label="${ticket.ref}"></td>` : ""}
                       <td><span class="ref-code">${ticket.ref}</span></td>
                       <td>
@@ -288,8 +288,15 @@ export async function renderTickets(route) {
 
       view.querySelectorAll("tr[data-ticket]").forEach((row) => {
         row.addEventListener("click", (event) => {
-          if (event.target.closest("input")) return;
+          if (event.target.closest("input, button, a")) return;
           window.location.hash = `#/tickets/${row.dataset.ticket}`;
+        });
+        row.addEventListener("keydown", (event) => {
+          if (event.target.closest("input, button, a")) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            window.location.hash = `#/tickets/${row.dataset.ticket}`;
+          }
         });
       });
 

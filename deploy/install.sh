@@ -124,6 +124,23 @@ sudo -u "$SERVICE_USER" "$APP_DIR/.venv/bin/pip" install --quiet --upgrade pip
 sudo -u "$SERVICE_USER" "$APP_DIR/.venv/bin/pip" install --quiet -r "$APP_DIR/requirements.txt"
 
 # --------------------------------------------------------------------- entorno
+# Preservar secretos previos en re-ejecuciones (evita borrar SMTP al actualizar)
+_existing_env() {
+  local key="$1"
+  [ -f /etc/ticketsfix.env ] || return 0
+  grep -E "^${key}=" /etc/ticketsfix.env | tail -n1 | cut -d= -f2- || true
+}
+
+SMTP_HOST="${SMTP_HOST:-$(_existing_env TF_SMTP_HOST)}"
+SMTP_PORT="${SMTP_PORT:-$(_existing_env TF_SMTP_PORT)}"
+SMTP_TLS="${SMTP_TLS:-$(_existing_env TF_SMTP_TLS)}"
+SMTP_USER="${SMTP_USER:-$(_existing_env TF_SMTP_USER)}"
+SMTP_PASSWORD="${SMTP_PASSWORD:-$(_existing_env TF_SMTP_PASSWORD)}"
+SMTP_FROM="${SMTP_FROM:-$(_existing_env TF_SMTP_FROM)}"
+SUPPORT_EMAIL="${SUPPORT_EMAIL:-$(_existing_env TF_SUPPORT_EMAIL)}"
+REGISTRATION_OPEN="${REGISTRATION_OPEN:-$(_existing_env TF_REGISTRATION_OPEN)}"
+VERIFY_HOURS="${VERIFY_HOURS:-$(_existing_env TF_VERIFY_HOURS)}"
+
 cat > /etc/ticketsfix.env <<EOF
 TF_DATA_DIR=$DATA_DIR
 TF_DB=$DATA_DIR/tickets.db
@@ -136,6 +153,10 @@ TF_PUBLIC_URL=https://$DOMAIN
 TF_REGISTRATION_OPEN=${REGISTRATION_OPEN:-1}
 TF_VERIFY_HOURS=${VERIFY_HOURS:-24}
 EOF
+
+if [ -n "${SUPPORT_EMAIL:-}" ]; then
+  printf 'TF_SUPPORT_EMAIL=%s\n' "$SUPPORT_EMAIL" >> /etc/ticketsfix.env
+fi
 
 if [ -n "${SMTP_HOST:-}" ]; then
   cat >> /etc/ticketsfix.env <<EOF
@@ -206,7 +227,7 @@ $DOMAIN {
 }
 EOF
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
-  || warn "Caddy no pudo validar la configuración; revisa /etc/caddy/Caddyfile."
+  || fail "Caddy no pudo validar /etc/caddy/Caddyfile. Revisa la configuración."
 
 # -------------------------------------------------------------------- firewall
 step "Abriendo puertos 80 y 443 en el firewall del sistema"

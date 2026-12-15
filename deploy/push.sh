@@ -18,12 +18,18 @@ fi
 [ -f "$KEY" ] || { echo "No encuentro la clave: $KEY" >&2; exit 1; }
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SSH_CMD="ssh -i $KEY -o StrictHostKeyChecking=accept-new"
+
+if [ -x "$APP_DIR/.venv/bin/python" ]; then
+  echo "==> Verificando suite de tests antes de desplegar"
+  "$APP_DIR/.venv/bin/python" -m pytest -q
+fi
 
 echo "==> Subiendo $APP_DIR a $HOST:/opt/ticketsfix"
-rsync -az --rsync-path="sudo rsync" -e "$SSH_CMD" \
+rsync -az --delete --rsync-path="sudo rsync" \
+  -e "ssh -i \"$KEY\" -o StrictHostKeyChecking=accept-new" \
   --exclude '.venv' --exclude 'data' --exclude '__pycache__' \
-  --exclude '.pytest_cache' --exclude '.git' \
+  --exclude '.pytest_cache' --exclude '.ruff_cache' --exclude '.git' \
+  --exclude 'docs/makotech-ecosystem-promo.mp4' \
   "$APP_DIR/" "$HOST:/opt/ticketsfix/"
 
 echo "==> Ejecutando el instalador en el servidor"

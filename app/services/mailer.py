@@ -8,6 +8,7 @@ diagnosticar sin perder el contenido.
 from __future__ import annotations
 
 import html
+import logging
 import re
 import smtplib
 import ssl
@@ -19,6 +20,7 @@ from email.utils import formatdate, make_msgid
 from app import config, i18n, security
 from app.db import connect
 
+logger = logging.getLogger("ticketsfix.mailer")
 _URL_RE = re.compile(r"(https?://[^\s<>]+)")
 
 
@@ -154,8 +156,8 @@ def _deliver_smtp(to_email: str, subject: str, body: str) -> bool:
                 server.quit()
             except Exception:  # noqa: BLE001 - cierre best-effort
                 pass
-    except Exception as error:  # noqa: BLE001 - un fallo de correo no debe romper el alta
-        print(f"[mail] no se pudo enviar a {to_email}: {error}")
+    except Exception:  # noqa: BLE001 - un fallo de correo no debe romper el alta
+        logger.exception("No se pudo enviar correo SMTP a %s", to_email)
         return False
     return True
 
@@ -187,10 +189,12 @@ def deliver_outbox(outbox_id: int) -> bool:
             _mark_sent(outbox_id)
             return True
         if attempt < DELIVERY_ATTEMPTS - 1:
-            print(f"[mail] reintento {attempt + 2}/{DELIVERY_ATTEMPTS} para outbox #{outbox_id}")
+            logger.warning(
+                "Reintento %d/%d para outbox #%d", attempt + 2, DELIVERY_ATTEMPTS, outbox_id
+            )
             time.sleep(DELIVERY_BACKOFF[attempt])
     _mark_failed(outbox_id)
-    print(f"[mail] outbox #{outbox_id} marcado como failed tras {DELIVERY_ATTEMPTS} intentos")
+    logger.error("Outbox #%d marcado como failed tras %d intentos", outbox_id, DELIVERY_ATTEMPTS)
     return False
 
 
@@ -215,7 +219,7 @@ def recover_stale_queued(minutes: int = 5, limit: int = 50) -> int:
         if deliver_outbox(int(row[0])):
             sent += 1
     if sent:
-        print(f"[mail] recuperados {sent} correo(s) pendiente(s) al arrancar")
+        logger.info("Recuperados %d correo(s) pendiente(s) al arrancar", sent)
     return sent
 
 
@@ -230,7 +234,7 @@ def send_email(
     """Registra en outbox y entrega por SMTP (en segundo plano si se pasa BackgroundTasks)."""
     outbox_id = _log_outbox(to_email, subject, body, company_id=company_id)
     if not smtp_configured():
-        print(f"[mail] SMTP sin configurar; mensaje guardado en outbox #{outbox_id}")
+        logger.info("SMTP sin configurar; mensaje guardado en outbox #%d", outbox_id)
         return False
 
     if background is not None:

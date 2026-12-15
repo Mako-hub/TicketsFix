@@ -62,6 +62,7 @@ FACTS_UA = f"TicketsFix/1.0 ({config.PUBLIC_URL})"
 _lookup_cache: dict[str, tuple[float, dict | None]] = {}
 _lookup_lock = threading.Lock()
 LOOKUP_TTL = 3600
+LOOKUP_MAX_ENTRIES = 500
 
 
 def _serialize_equipment(row: sqlite3.Row) -> dict:
@@ -263,6 +264,15 @@ def _facts_lookup(code: str) -> dict | None:
         pool.shutdown(wait=False, cancel_futures=True)
 
     with _lookup_lock:
+        if len(_lookup_cache) >= LOOKUP_MAX_ENTRIES:
+            # Poda entradas caducadas y, si aún supera el tope, elimina las más antiguas.
+            expired = [k for k, (ts, _) in _lookup_cache.items() if now - ts >= LOOKUP_TTL]
+            for k in expired:
+                _lookup_cache.pop(k, None)
+            if len(_lookup_cache) >= LOOKUP_MAX_ENTRIES:
+                oldest = sorted(_lookup_cache.items(), key=lambda kv: kv[1][0])[:100]
+                for k, _ in oldest:
+                    _lookup_cache.pop(k, None)
         _lookup_cache[code] = (now, suggestion)
     return suggestion
 

@@ -81,6 +81,9 @@ function closeFlyouts() {
   document.getElementById("user-btn")?.setAttribute("aria-expanded", "false");
 }
 
+let routeSeq = 0;
+let lastRouteName = null;
+
 async function renderRoute() {
   if (!state.user) return;
   const route = parseRoute();
@@ -113,14 +116,38 @@ async function renderRoute() {
     return;
   }
 
+  const seq = ++routeSeq;
+  const sameRoute = lastRouteName === route.name;
+  lastRouteName = route.name;
+
+  // Preservar foco y posición del cursor si el usuario está filtrando en la misma vista
+  let savedFocus = null;
+  const active = document.activeElement;
+  if (sameRoute && active && view.contains(active) && active.id && active.tagName === "INPUT") {
+    savedFocus = {
+      id: active.id,
+      start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+      end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+    };
+  }
+
+  // Cerrar modales huérfanos si el usuario navegó a otra ruta
+  if (!sameRoute) {
+    const modalRoot = document.getElementById("modal-root");
+    if (modalRoot && modalRoot.childElementCount) {
+      modalRoot.innerHTML = "";
+      document.body.classList.remove("modal-open");
+    }
+  }
+
   setActiveNav(route.name);
   const workspaceName = state.company?.name || state.config?.site_name || "TicketsFix";
   document.title = `${pageTitle(route.name)} · ${workspaceName}`;
   document.getElementById("sidebar")?.classList.remove("open");
   closeFlyouts();
-  window.scrollTo({ top: 0 });
+  if (!savedFocus) window.scrollTo({ top: 0 });
 
-  ui.render(view, ui.skeletonPage());
+  if (!savedFocus) ui.render(view, ui.skeletonPage());
 
   const renderers = {
     dashboard: renderDashboard,
@@ -137,9 +164,24 @@ async function renderRoute() {
 
   try {
     const page = await renderers[route.name](route);
+    if (seq !== routeSeq) return;
     ui.render(view, page.html);
     page.mount?.(view);
+    if (savedFocus) {
+      const target = view.querySelector(`#${CSS.escape(savedFocus.id)}`);
+      if (target) {
+        target.focus({ preventScroll: true });
+        if (savedFocus.start !== null && typeof target.setSelectionRange === "function") {
+          try {
+            target.setSelectionRange(savedFocus.start, savedFocus.end ?? savedFocus.start);
+          } catch (_) {
+            /* inputs que no soportan selectionRange */
+          }
+        }
+      }
+    }
   } catch (error) {
+    if (seq !== routeSeq) return;
     if (error?.status === 401) return;
     ui.render(
       view,
@@ -609,6 +651,13 @@ async function logout() {
 }
 
 /* ------------------------------------------------------------- global wiring */
+
+document.querySelector(".skip-link")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  const target = document.getElementById("view") || document.getElementById("app");
+  target?.focus();
+  target?.scrollIntoView({ block: "start" });
+});
 
 window.addEventListener("hashchange", () => {
   if (state.user) renderRoute();
