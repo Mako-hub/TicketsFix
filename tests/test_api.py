@@ -453,3 +453,28 @@ def test_profile_and_password_change(client):
         headers=headers,
         json={"current_password": "NuevaClave123!", "new_password": "Agent123!"},
     )
+
+
+def test_patch_tags_only_persists(client):
+    """Un PATCH que solo cambia tags debe guardarse (transacción commiteada)."""
+    headers = login(client, "agent")
+    ticket = new_ticket(client, headers)
+    tid = ticket["id"]
+
+    resp = client.patch(f"/api/tickets/{tid}", headers=headers, json={"tags": ["impresora", "urgente"]})
+    assert resp.status_code == 200, resp.text
+
+    fresh = client.get(f"/api/tickets/{tid}", headers=headers)
+    assert fresh.status_code == 200
+    raw_tags = fresh.json()["tags"]
+    names = sorted(t if isinstance(t, str) else t["name"] for t in raw_tags)
+    assert names == ["impresora", "urgente"], names
+
+    # Y el segundo cambio también (borrar uno)
+    resp2 = client.patch(f"/api/tickets/{tid}", headers=headers, json={"tags": ["impresora"]})
+    assert resp2.status_code == 200
+    fresh2 = client.get(f"/api/tickets/{tid}", headers=headers)
+    assert sorted(t if isinstance(t, str) else t["name"] for t in fresh2.json()["tags"]) == ["impresora"]
+
+    # Solo tags no debe tocar campos de ticket ni romper el detalle
+    assert fresh2.json()["subject"] == ticket["subject"]

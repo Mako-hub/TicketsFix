@@ -132,9 +132,10 @@ function printLabels(items) {
   }
   const cards = items
     .map((item) => {
-      const code = item.asset_tag || `ID-${item.id}`;
+      const raw = item.asset_tag || `ID-${item.id}`;
+      const code = ui.escapeHtml(raw);
       return `<div class="label">
-        <div class="qr">${qrSvg(scanUrl(code), { cellSize: 4, margin: 1 })}</div>
+        <div class="qr">${qrSvg(scanUrl(raw), { cellSize: 4, margin: 1 })}</div>
         <div class="meta">
           <div class="tag">${code}</div>
           <div class="name">${ui.escapeHtml(item.name)}</div>

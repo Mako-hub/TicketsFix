@@ -31,7 +31,7 @@ CSRF_EXEMPT = {
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if os.environ.get("TF_SEED", "1") != "0":
+    if os.environ.get("TF_SEED", "0") != "0":
         seed_demo()
     conn = connect()
     try:
@@ -129,7 +129,7 @@ def create_app() -> FastAPI:
             support_email = get_setting(conn, "support_email", config.SUPPORT_EMAIL)
         finally:
             conn.close()
-        demo_mode = os.environ.get("TF_DEMO", "1") != "0"
+        demo_mode = os.environ.get("TF_DEMO", "0") != "0"
         demo_accounts = [
             {"role": role, "email": email, "password": password, "name": name}
             for email, name, password, role, _title, _color in USERS

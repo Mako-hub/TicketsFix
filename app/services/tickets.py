@@ -741,14 +741,21 @@ def update_ticket(
         change("equipment_id", current["equipment_id"], equipment_id)
     if "assignee_id" in provided:
         change("assignee_id", current["assignee_id"], data.assignee_id)
+    tag_old: list[str] = []
+    tag_new: list[str] | None = None
     if "tags" in provided and data.tags is not None:
-        old_tags = _tag_names(conn, ticket_id)
-        new_tags = sorted({t.strip().lower()[:30].strip("-") for t in data.tags if t.strip()})
-        new_tags = [t for t in new_tags if t][:10]
-        set_tags(conn, ticket_id, new_tags)
-        for tag in sorted(set(new_tags) - set(old_tags)):
+        tag_old = _tag_names(conn, ticket_id)
+        tag_new = sorted({t.strip().lower()[:30].strip("-") for t in data.tags if t.strip()})
+        tag_new = [t for t in tag_new if t][:10]
+
+    def apply_tags() -> None:
+        # Los tags se aplican SIEMPRE dentro de una transacción (ver rama "sin updates").
+        if tag_new is None:
+            return
+        set_tags(conn, ticket_id, tag_new)
+        for tag in sorted(set(tag_new) - set(tag_old)):
             add_event(conn, ticket_id, actor["id"], "tag_added", field="tags", new_value=tag)
-        for tag in sorted(set(old_tags) - set(new_tags)):
+        for tag in sorted(set(tag_old) - set(tag_new)):
             add_event(conn, ticket_id, actor["id"], "tag_removed", field="tags", old_value=tag)
 
     first_response = current["first_response_at"]
@@ -774,6 +781,14 @@ def update_ticket(
             updates.extend(["resolved_at = NULL", "closed_at = NULL"])
 
     if not updates:
+        # PATCH sin campos de ticket (p.ej. solo tags): aún así hay que commitear.
+        if tag_new is not None:
+            with conn:
+                apply_tags()
+                conn.execute(
+                    "UPDATE tickets SET updated_at = ?, last_activity_at = ? WHERE id = ?",
+                    (now_s, now_s, ticket_id),
+                )
         return get_ticket_detail(conn, row, actor)
 
     updates.extend(["updated_at = ?", "last_activity_at = ?"])
@@ -786,6 +801,7 @@ def update_ticket(
 
     with conn:
         conn.execute(f"UPDATE tickets SET {', '.join(updates)} WHERE id = ?", params)
+        apply_tags()
         for field, old, new in changes:
             if field == "status":
                 add_event(
