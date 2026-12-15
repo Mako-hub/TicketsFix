@@ -248,3 +248,7 @@ Para una instalación limpia: `TF_SEED=0 TF_DEMO=0 ./run.sh` y crea el primer ad
 ---
 
 Hecho con FastAPI, SQLite y JavaScript a mano. Sin dependencias de frontend.
+
+## AUTOR
+
+[https://makotech.ch](https://makotech.ch)
