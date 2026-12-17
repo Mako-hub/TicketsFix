@@ -11,6 +11,7 @@ Role = Literal["admin", "agent", "requester"]
 Status = Literal["open", "in_progress", "waiting", "resolved", "closed"]
 Priority = Literal["low", "normal", "high", "urgent"]
 Source = Literal["web", "email", "phone", "chat"]
+IntakeType = Literal["service", "service-rca", "info-audit", "info-maint"]
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -102,6 +103,36 @@ class PasswordChangeIn(BaseModel):
 class ProfileUpdateIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     title: str | None = Field(default=None, max_length=100)
+
+
+class ContactIntakeIn(BaseModel):
+    """Solicitud anónima recibida del formulario técnico de makotech.ch."""
+
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=160)
+    platform: str = Field(default="Mixed", min_length=1, max_length=60)
+    type: IntakeType = "service"
+    details: str = Field(min_length=1, max_length=5000)
+    lang: str = Field(default="es", max_length=8)
+
+    _email = field_validator("email")(_clean_email)
+
+    @field_validator("name", "platform")
+    @classmethod
+    def _single_line(cls, value: str) -> str:
+        value = re.sub(r"[\r\n\t]+", " ", value)
+        value = re.sub(r"\s{2,}", " ", value).strip()
+        if not value:
+            raise ValueError("Este campo no puede estar vacío")
+        return value
+
+    @field_validator("details")
+    @classmethod
+    def _strip_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Este campo no puede estar vacío")
+        return value
 
 
 class TicketCreateIn(BaseModel):

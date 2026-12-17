@@ -140,6 +140,16 @@ SMTP_FROM="${SMTP_FROM:-$(_existing_env TF_SMTP_FROM)}"
 SUPPORT_EMAIL="${SUPPORT_EMAIL:-$(_existing_env TF_SUPPORT_EMAIL)}"
 REGISTRATION_OPEN="${REGISTRATION_OPEN:-$(_existing_env TF_REGISTRATION_OPEN)}"
 VERIFY_HOURS="${VERIFY_HOURS:-$(_existing_env TF_VERIFY_HOURS)}"
+INTAKE_API_KEY="${INTAKE_API_KEY:-$(_existing_env TF_INTAKE_API_KEY)}"
+INTAKE_COMPANY_ID="${INTAKE_COMPANY_ID:-$(_existing_env TF_INTAKE_COMPANY_ID)}"
+INTAKE_COMPANY_SLUG="${INTAKE_COMPANY_SLUG:-$(_existing_env TF_INTAKE_COMPANY_SLUG)}"
+INTAKE_ACTOR_EMAIL="${INTAKE_ACTOR_EMAIL:-$(_existing_env TF_INTAKE_ACTOR_EMAIL)}"
+INTAKE_ACTOR_NAME="${INTAKE_ACTOR_NAME:-$(_existing_env TF_INTAKE_ACTOR_NAME)}"
+INTAKE_KEY_CREATED=""
+if [ -z "$INTAKE_API_KEY" ]; then
+  INTAKE_API_KEY="$(openssl rand -hex 24)"
+  INTAKE_KEY_CREATED=1
+fi
 
 cat > /etc/ticketsfix.env <<EOF
 TF_DATA_DIR=$DATA_DIR
@@ -169,6 +179,24 @@ TF_SMTP_FROM=${SMTP_FROM:-$SMTP_USER}
 EOF
 else
   info "Sin SMTP: los correos de verificación quedarán en el outbox (no se envían)."
+fi
+
+# ------------------------------------------------------------------ intake
+# Clave para que makotech.ch/api/contact.php cree tickets vía /api/intake/contact.
+cat >> /etc/ticketsfix.env <<EOF
+TF_INTAKE_API_KEY=$INTAKE_API_KEY
+EOF
+if [ -n "${INTAKE_COMPANY_ID:-}" ]; then
+  printf 'TF_INTAKE_COMPANY_ID=%s\n' "$INTAKE_COMPANY_ID" >> /etc/ticketsfix.env
+fi
+if [ -n "${INTAKE_COMPANY_SLUG:-}" ]; then
+  printf 'TF_INTAKE_COMPANY_SLUG=%s\n' "$INTAKE_COMPANY_SLUG" >> /etc/ticketsfix.env
+fi
+if [ -n "${INTAKE_ACTOR_EMAIL:-}" ]; then
+  printf 'TF_INTAKE_ACTOR_EMAIL=%s\n' "$INTAKE_ACTOR_EMAIL" >> /etc/ticketsfix.env
+fi
+if [ -n "${INTAKE_ACTOR_NAME:-}" ]; then
+  printf 'TF_INTAKE_ACTOR_NAME=%s\n' "$INTAKE_ACTOR_NAME" >> /etc/ticketsfix.env
 fi
 
 cat >> /etc/ticketsfix.env <<EOF
@@ -338,6 +366,12 @@ printf '\n Servicio:   systemctl status %s\n' "$SERVICE_NAME"
 printf ' Logs:       journalctl -u %s -f\n' "$SERVICE_NAME"
 printf ' Datos:      %s\n' "$DATA_DIR"
 printf ' Backups:    %s (diario, 14 días)\n' "$BACKUP_DIR"
+if [ -n "$INTAKE_KEY_CREATED" ]; then
+  printf ' Intake key: %s\n' "$INTAKE_API_KEY"
+  printf '             (cópiala a ticketsfix_api_key en api/mail-config.php de makotech.ch)\n'
+else
+  printf ' Intake key: ya configurada en /etc/ticketsfix.env\n'
+fi
 printf '\n %sFalta un paso manual:%s en la consola de Oracle abre los puertos\n' "$YELLOW" "$RESET"
 printf ' 80 y 443/TCP en la Security List de la VCN (origen 0.0.0.0/0).\n'
 printf ' Sin eso, Let'\''s Encrypt no podrá emitir el certificado.\n'

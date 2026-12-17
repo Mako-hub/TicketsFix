@@ -16,7 +16,16 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from app import config, security
 from app.db import connect, init_db
-from app.routers import admin, auth, clients, dashboard, equipment, platform, tickets
+from app.routers import (
+    admin,
+    auth,
+    clients,
+    dashboard,
+    equipment,
+    intake,
+    platform,
+    tickets,
+)
 from app.seed import USERS, seed_demo
 from app.services import mailer
 from app.services.tickets import get_setting
@@ -34,6 +43,8 @@ CSRF_EXEMPT = {
     "/api/auth/resend",
     "/api/auth/forgot",
     "/api/auth/reset",
+    # Autenticado por API key compartida (server-to-server), no por cookie/sesión.
+    "/api/intake/contact",
 }
 
 
@@ -135,6 +146,7 @@ def create_app() -> FastAPI:
 
     application.include_router(auth.router)
     application.include_router(tickets.router)
+    application.include_router(intake.router)
     application.include_router(tickets.attachments_router)
     application.include_router(dashboard.router)
     application.include_router(admin.router)

@@ -36,6 +36,27 @@ SESSION_COOKIE = "tf_session"
 SESSION_DAYS = int(os.environ.get("TF_SESSION_DAYS", "7"))
 COOKIE_SECURE = os.environ.get("TF_COOKIE_SECURE", "0") == "1"
 
+
+def _int_env(name: str, default: int = 0) -> int:
+    try:
+        return int(os.environ.get(name, str(default)) or default)
+    except ValueError:
+        return default
+
+
+# Integración server-to-server con formularios externos (p. ej. makotech.ch).
+# Sin TF_INTAKE_API_KEY el endpoint /api/intake/contact queda desactivado (503).
+INTAKE_API_KEY = os.environ.get("TF_INTAKE_API_KEY", "").strip()
+INTAKE_COMPANY_ID = _int_env("TF_INTAKE_COMPANY_ID", 0)
+INTAKE_COMPANY_SLUG = os.environ.get("TF_INTAKE_COMPANY_SLUG", "").strip().lower()
+INTAKE_ACTOR_EMAIL = os.environ.get(
+    "TF_INTAKE_ACTOR_EMAIL", "web-intake@makotech.invalid"
+).strip().lower()
+INTAKE_ACTOR_NAME = (
+    os.environ.get("TF_INTAKE_ACTOR_NAME", "Formulario web · makotech.ch").strip()
+    or "Formulario web"
+)
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_ATTACHMENTS_PER_UPLOAD = 5
 

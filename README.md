@@ -204,6 +204,13 @@ All endpoints live under `/api`. Error responses follow `{"detail": "..."}`.
 
 Filters for `/tickets`: `q`, `status`, `priority`, `category_id`, `client_id`, `assignee`, `tag`, `sla`, `view` (`mine`, `unassigned`, `overdue`), `sort`, `page`, `per_page`.
 
+### External contact-form intake
+| Method | Route | Auth |
+| --- | --- | --- |
+| `POST` | `/intake/contact` | Shared header `X-Intake-Key` (server-to-server; CSRF-exempt) |
+
+Used by `https://makotech.ch/api/contact.php` to create a real ticket (client record by email, non-login requester, `web` source, tag `makotech.ch`, staff notification, and visitor confirmation email). Disabled with `503` until `TF_INTAKE_API_KEY` is set.
+
 ### Clients & equipment
 | Method | Route | Role |
 | --- | --- | --- |
@@ -255,6 +262,11 @@ Step-by-step guide: **[deploy/README.md](deploy/README.md)**.
 | `TF_DEMO` | `0` | `1` to show demo accounts on sign-in (`run.sh` enables it) |
 | `TF_COOKIE_SECURE` | `0` | `1` to require HTTPS for session cookies |
 | `TF_SESSION_DAYS` | `7` | Session lifetime in days |
+| `TF_INTAKE_API_KEY` | *(empty → disabled)* | Shared secret (`X-Intake-Key`) for `POST /api/intake/contact` |
+| `TF_INTAKE_COMPANY_ID` | `0` | Target company ID for intake tickets (`0` → first active company) |
+| `TF_INTAKE_COMPANY_SLUG` | *(empty)* | Target company slug when `TF_INTAKE_COMPANY_ID` is not set |
+| `TF_INTAKE_ACTOR_EMAIL` | `web-intake@makotech.invalid` | Non-login system requester used for intake tickets |
+| `TF_INTAKE_ACTOR_NAME` | `Formulario web · makotech.ch` | Display name for the intake requester |
 | `TF_DEBUG` | `0` | `1` to expose `/docs`, `/redoc`, and `/openapi.json` |
 | `TF_LOG_LEVEL` | `INFO` | Application log level |
 

@@ -12,7 +12,7 @@ from fastapi import BackgroundTasks, HTTPException
 
 from app import config, i18n
 from app.deps import TICKET_SELECT
-from app.security import iso, now_iso, utcnow
+from app.security import hash_password, iso, new_token, now_iso, utcnow
 from app.services import clients as clients_service
 from app.services import mailer, tenants
 from app.services.activity import add_event, enqueue_email, notify, notify_staff
@@ -26,6 +26,14 @@ from app.services.serializers import (
 ACTIVE_STATUSES = ("open", "in_progress", "waiting")
 ALL_STATUSES = ("open", "in_progress", "waiting", "resolved", "closed")
 PRIORITIES = ("low", "normal", "high", "urgent")
+
+# Tipos de solicitud del formulario de makotech.ch: etiqueta visible y etiqueta interna.
+INTAKE_TYPE_MAP: dict[str, tuple[str, str]] = {
+    "service": ("Soporte / Diagnóstico de fallo", "soporte"),
+    "service-rca": ("Investigación de causa raíz (RCA)", "rca"),
+    "info-audit": ("Consultoría / Auditoría", "consultoria"),
+    "info-maint": ("Mantenimiento preventivo", "mantenimiento"),
+}
 
 STATUS_TRANSITIONS = {
     "open": {"in_progress", "waiting", "resolved", "closed"},
@@ -657,6 +665,211 @@ def create_ticket(
     _schedule_mails(bg, outbox_ids)
     row = conn.execute(TICKET_SELECT + " WHERE t.id = ?", (ticket_id,)).fetchone()
     return get_ticket_detail(conn, row, actor)
+
+
+def _resolve_intake_company(conn: sqlite3.Connection) -> sqlite3.Row:
+    if config.INTAKE_COMPANY_ID:
+        row = conn.execute(
+            "SELECT id, name FROM companies WHERE id = ? AND is_active = 1",
+            (config.INTAKE_COMPANY_ID,),
+        ).fetchone()
+    elif config.INTAKE_COMPANY_SLUG:
+        row = conn.execute(
+            "SELECT id, name FROM companies WHERE slug = ? AND is_active = 1",
+            (config.INTAKE_COMPANY_SLUG,),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT id, name FROM companies WHERE is_active = 1 ORDER BY id LIMIT 1"
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=503, detail="Empresa de intake no disponible")
+    return row
+
+
+def _ensure_intake_requester(conn: sqlite3.Connection, company_id: int) -> int:
+    """Usuario técnico (sin acceso interactivo) que figura como solicitante del formulario."""
+    email = config.INTAKE_ACTOR_EMAIL
+    if not email or "@" not in email:
+        raise HTTPException(status_code=503, detail="Usuario de intake mal configurado")
+    row = conn.execute(
+        "SELECT id, company_id, is_active FROM users WHERE email = ?", (email,)
+    ).fetchone()
+    if row is not None:
+        if int(row["company_id"]) != company_id:
+            raise HTTPException(
+                status_code=503, detail="Usuario de intake asignado a otra empresa"
+            )
+        if not row["is_active"]:
+            with conn:
+                conn.execute("UPDATE users SET is_active = 1 WHERE id = ?", (row["id"],))
+        return int(row["id"])
+
+    now_s = now_iso()
+    # Contraseña aleatoria que se descarta: la cuenta es solo un marcador interno.
+    password_hash = hash_password(new_token())
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO users (company_id, email, name, password_hash, role, title, "
+            "avatar_color, is_active, is_superadmin, email_verified, created_at) "
+            "VALUES (?, ?, ?, ?, 'requester', ?, '#f59e0b', 1, 0, 1, ?)",
+            (
+                company_id,
+                email,
+                config.INTAKE_ACTOR_NAME or "Formulario web",
+                password_hash,
+                "Intake · makotech.ch",
+                now_s,
+            ),
+        )
+    return int(cur.lastrowid)
+
+
+def _find_or_create_intake_client(
+    conn: sqlite3.Connection, company_id: int, name: str, email: str
+) -> int:
+    row = conn.execute(
+        "SELECT id FROM clients WHERE company_id = ? AND email IS NOT NULL "
+        "AND lower(email) = lower(?) ORDER BY id LIMIT 1",
+        (company_id, email),
+    ).fetchone()
+    if row is not None:
+        return int(row["id"])
+    now_s = now_iso()
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO clients (company_id, name, contact_name, email, notes, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                company_id,
+                name,
+                name,
+                email,
+                "Alta automática desde el formulario web de makotech.ch",
+                now_s,
+                now_s,
+            ),
+        )
+    return int(cur.lastrowid)
+
+
+def create_intake_ticket(
+    conn: sqlite3.Connection,
+    data,
+    *,
+    bg: BackgroundTasks | None = None,
+) -> dict:
+    """Crea un ticket real a partir del formulario público de makotech.ch.
+
+    El remitente queda como ficha de cliente (sin cuenta de portal) y un usuario
+    técnico interno actúa como solicitante para no exponer cuentas ni sesiones.
+    """
+    company = _resolve_intake_company(conn)
+    company_id = int(company["id"])
+    company_name = str(company["name"] or config.APP_NAME)
+    name = data.name.strip()
+    email = data.email.strip().lower()
+    platform = data.platform.strip()
+    details = data.details.strip()
+    lang = i18n.pick_lang(explicit=data.lang)
+    type_label, type_tag = INTAKE_TYPE_MAP.get(data.type, INTAKE_TYPE_MAP["service"])
+
+    subject = f"[makotech.ch] [{platform}] {type_label} — {name}"[:200]
+    now = utcnow()
+    now_s = iso(now)
+    description = "\n".join(
+        [
+            "--- MAKOTECH TECHNICAL BRIEF ---",
+            f"Contacto: {name} <{email}>",
+            f"Entorno: {platform}",
+            f"Tipo: {type_label} ({data.type})",
+            f"Idioma web: {lang.upper()}",
+            "Origen: formulario de contacto de makotech.ch",
+            f"Fecha: {now_s}",
+            "",
+            "Detalles:",
+            details,
+        ]
+    )
+    if len(description) > 20000:
+        description = description[:20000]
+
+    client_id = _find_or_create_intake_client(conn, company_id, name, email)
+    requester_id = _ensure_intake_requester(conn, company_id)
+    assignee_id = (
+        pick_assignee(conn, company_id)
+        if get_setting(conn, "auto_assign", "0", company_id=company_id) == "1"
+        else None
+    )
+    response_due, resolution_due = _sla_due(conn, company_id, "normal", now)
+    send_mails = _emails_enabled(conn, company_id)
+    outbox_ids: list[int] = []
+    tags = ["makotech.ch", "formulario-web", type_tag, platform]
+
+    with conn:
+        ref = tenants.next_ticket_ref(conn, company_id)
+        cur = conn.execute(
+            "INSERT INTO tickets (company_id, ref, subject, description, status, priority, "
+            "source, category_id, client_id, equipment_id, requester_id, assignee_id, "
+            "created_at, updated_at, last_activity_at, response_due_at, resolution_due_at, "
+            "tags_cache) "
+            "VALUES (?, ?, ?, ?, 'open', 'normal', 'web', NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, '[]')",
+            (
+                company_id,
+                ref,
+                subject,
+                description,
+                client_id,
+                requester_id,
+                assignee_id,
+                now_s,
+                now_s,
+                now_s,
+                response_due,
+                resolution_due,
+            ),
+        )
+        ticket_id = int(cur.lastrowid)
+        clean_tags = set_tags(conn, ticket_id, tags)
+        add_event(
+            conn,
+            ticket_id,
+            requester_id,
+            "created",
+            meta={
+                "ref": ref,
+                "subject": subject,
+                "tags": clean_tags,
+                "intake": "makotech.ch",
+            },
+        )
+        notify_staff(
+            conn,
+            company_id,
+            ticket_id,
+            i18n.tr("es", "notif_ticket_created", ref=ref, subject=subject),
+            actor_id=requester_id,
+        )
+        if send_mails:
+            oid = enqueue_email(
+                conn,
+                email,
+                i18n.tr(lang, "mail_intake_subj", ref=ref),
+                i18n.tr(
+                    lang,
+                    "mail_intake_body",
+                    name=name,
+                    ref=ref,
+                    subject=subject,
+                    company=company_name,
+                ),
+                company_id=company_id,
+            )
+            if oid:
+                outbox_ids.append(oid)
+
+    _schedule_mails(bg, outbox_ids)
+    return {"id": ticket_id, "ref": ref, "client_id": client_id, "company_id": company_id}
 
 
 def update_ticket(

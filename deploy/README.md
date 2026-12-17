@@ -121,6 +121,40 @@ curl -I https://ticketsfix.makotech.ch
 
 Abre `https://ticketsfix.makotech.ch`, entra con el email y la contraseña del resumen y cambia la contraseña desde **Mi perfil** si quieres.
 
+### Integración con el formulario de makotech.ch
+
+El formulario de `https://makotech.ch` crea un ticket real en TicketsFix mediante `POST /api/intake/contact`, autenticado con una API key compartida. Si TicketsFix no responde, `api/contact.php` envía la consulta por correo como respaldo.
+
+1. En el servidor de TicketsFix, consulta la clave generada por el instalador:
+
+   ```bash
+   sudo grep '^TF_INTAKE_API_KEY=' /etc/ticketsfix.env
+   ```
+
+   El instalador la crea en la primera instalación y la conserva al actualizar. Los tickets entran en la primera empresa activa; si tienes varias, fija `TF_INTAKE_COMPANY_ID` o `TF_INTAKE_COMPANY_SLUG` en `/etc/ticketsfix.env` y reinicia el servicio.
+
+2. En Hostinger, edita `api/mail-config.php` del sitio `makotech.ch` y añade:
+
+   ```php
+   'ticketsfix_url'     => 'https://ticketsfix.makotech.ch',
+   'ticketsfix_api_key' => 'LA_MISMA_CLAVE_DE_TF_INTAKE_API_KEY',
+   'ticketsfix_timeout' => 6, // segundos (1-15)
+   ```
+
+   `api/.htaccess` bloquea el acceso web a `mail-config.php`. Si omites estas claves, el formulario sigue funcionando solo con correo.
+
+3. Comprueba el endpoint desde el servidor de TicketsFix (sin exponer la clave en el historial):
+
+   ```bash
+   set -a; . /etc/ticketsfix.env; set +a
+   curl -sS -X POST "http://127.0.0.1:8000/api/intake/contact" \
+     -H "Content-Type: application/json" \
+     -H "X-Intake-Key: $TF_INTAKE_API_KEY" \
+     -d '{"name":"Prueba","email":"prueba@example.ch","platform":"Linux","type":"service","details":"Ticket de prueba","lang":"ES"}'
+   ```
+
+   Debe responder `201` con `ticket_ref`. Luego envía una consulta real desde `https://makotech.ch` y verifica que aparece en TicketsFix.
+
 ---
 
 ## Operación diaria

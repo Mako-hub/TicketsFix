@@ -184,6 +184,12 @@ STRINGS: dict[str, dict[str, str]] = {
             "Hola {name},\n\nHemos registrado tu ticket {ref}: {subject}.\n"
             "Puedes seguir su estado en {url}/#/tickets/{ticket_id}\n\n— {company}"
         ),
+        "mail_intake_subj": "[{ref}] Hemos recibido tu consulta",
+        "mail_intake_body": (
+            "Hola {name},\n\nHemos registrado tu consulta con la referencia {ref}: {subject}.\n"
+            "Nuestro equipo la revisará y te responderá por correo a esta dirección.\n\n"
+            "— {company}"
+        ),
         "mail_ticket_assigned_subj": "[{ref}] Ticket asignado",
         "mail_ticket_assigned_body": (
             "Hola {name},\n\nSe te ha asignado el ticket {ref}: {subject}.\n"
@@ -269,6 +275,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "mail_ticket_created_body": (
             "Hi {name},\n\nWe logged your ticket {ref}: {subject}.\n"
             "Track its progress at {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_intake_subj": "[{ref}] We received your inquiry",
+        "mail_intake_body": (
+            "Hi {name},\n\nWe logged your inquiry with reference {ref}: {subject}.\n"
+            "Our team will review it and reply to you by email at this address.\n\n"
+            "— {company}"
         ),
         "mail_ticket_assigned_subj": "[{ref}] Ticket assigned",
         "mail_ticket_assigned_body": (
@@ -356,6 +368,12 @@ STRINGS: dict[str, dict[str, str]] = {
             "Bonjour {name},\n\nVotre ticket {ref} a été enregistré : {subject}.\n"
             "Suivez son avancement sur {url}/#/tickets/{ticket_id}\n\n— {company}"
         ),
+        "mail_intake_subj": "[{ref}] Nous avons reçu votre demande",
+        "mail_intake_body": (
+            "Bonjour {name},\n\nVotre demande a été enregistrée sous la référence {ref} : {subject}.\n"
+            "Notre équipe l'examinera et vous répondra par e-mail à cette adresse.\n\n"
+            "— {company}"
+        ),
         "mail_ticket_assigned_subj": "[{ref}] Ticket assigné",
         "mail_ticket_assigned_body": (
             "Bonjour {name},\n\nLe ticket {ref} vous a été assigné : {subject}.\n"
@@ -442,6 +460,12 @@ STRINGS: dict[str, dict[str, str]] = {
             "Ciao {name},\n\nAbbiamo registrato il tuo ticket {ref}: {subject}.\n"
             "Segui lo stato su {url}/#/tickets/{ticket_id}\n\n— {company}"
         ),
+        "mail_intake_subj": "[{ref}] Abbiamo ricevuto la tua richiesta",
+        "mail_intake_body": (
+            "Ciao {name},\n\nAbbiamo registrato la tua richiesta con riferimento {ref}: {subject}.\n"
+            "Il nostro team la esaminerà e ti risponderà via email a questo indirizzo.\n\n"
+            "— {company}"
+        ),
         "mail_ticket_assigned_subj": "[{ref}] Ticket assegnato",
         "mail_ticket_assigned_body": (
             "Ciao {name},\n\nTi è stato assegnato il ticket {ref}: {subject}.\n"
@@ -527,6 +551,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "mail_ticket_created_body": (
             "Hallo {name},\n\nWir haben dein Ticket {ref} erfasst: {subject}.\n"
             "Status verfolgen: {url}/#/tickets/{ticket_id}\n\n— {company}"
+        ),
+        "mail_intake_subj": "[{ref}] Wir haben deine Anfrage erhalten",
+        "mail_intake_body": (
+            "Hallo {name},\n\nWir haben deine Anfrage unter der Referenz {ref} erfasst: {subject}.\n"
+            "Unser Team prüft sie und antwortet dir per E-Mail an diese Adresse.\n\n"
+            "— {company}"
         ),
         "mail_ticket_assigned_subj": "[{ref}] Ticket zugewiesen",
         "mail_ticket_assigned_body": (
