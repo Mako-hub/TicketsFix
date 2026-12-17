@@ -13,15 +13,15 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-en.png) | ![Ticket](docs/screenshots/ticket-en.png) |
+| ![Dashboard](docs/screenshots/dashboard-v2.png) | ![Ticket](docs/screenshots/ticket-v2.png) |
 
 | Tickets | Anmeldung |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets-en.png) | ![Anmeldung](docs/screenshots/login-en.png) |
+| ![Tickets](docs/screenshots/tickets-v2.png) | ![Anmeldung](docs/screenshots/login-v2.png) |
 
 | Einstellungen (Hellmodus) | Kunden & Hardware |
 | --- | --- |
-| ![Einstellungen](docs/screenshots/settings-light-en.png) | ![Kunden & Hardware](docs/screenshots/clients-en.png) |
+| ![Einstellungen](docs/screenshots/settings-light-v2.png) | ![Kunden & Hardware](docs/screenshots/clients-v2.png) |
 
 ---
 
