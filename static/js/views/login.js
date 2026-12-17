@@ -36,6 +36,7 @@ export function renderLogin(root, { config, onLogin }) {
               <li><span class="tick">${ui.icon("check")}</span>${t("login_point_2")}</li>
               <li><span class="tick">${ui.icon("check")}</span>${t("login_point_3")}</li>
             </ul>
+            <p class="login-statusline"><span class="status-led" aria-hidden="true"></span>${t("login_statusline")}</p>
           </div>
 
           <div class="login-cards" aria-hidden="true">

@@ -67,6 +67,17 @@ export async function renderDashboard() {
       </div>
     </div>
 
+    ${k.at_risk ? ui.html`
+      <a class="risk-banner" href="#/tickets?sla=at_risk">
+        <span class="risk-banner-icon" aria-hidden="true">${ui.icon("alert")}</span>
+        <span class="risk-banner-text">
+          <strong>${t("dash_risk_title")}</strong>
+          <span>${t(k.at_risk === 1 ? "dash_risk_one" : "dash_risk_many", { n: k.at_risk })}</span>
+        </span>
+        <span class="risk-banner-cta">${t("dash_risk_cta")} ${ui.icon("chevron-right")}</span>
+      </a>
+    ` : ""}
+
     <section class="kpi-grid" aria-label="${t("dash_kpis_aria")}">
       <article class="kpi" style="--kpi-color:${staff ? "var(--primary)" : "var(--info)"}">
         <div class="kpi-top">

@@ -814,4 +814,20 @@ export default {
   pf_copy_id: "Copia ID ProntoFix",
   pf_id_copied: "ID ProntoFix {id} copiato",
   pf_add_id: "+ ID ProntoFix",
+
+  // Console al fosforo · barra di stato e varianti tema
+  statusbar_online: "Online",
+  statusbar_open: "Aperti",
+  statusbar_unassigned: "Non assegnati",
+  statusbar_overdue: "Scaduti",
+  statusbar_search: "Cerca",
+  theme_amber: "Ambra fosforo",
+  theme_green: "Verde fosforo",
+  theme_paper: "Carta chiara",
+  dash_risk_title: "SLA a rischio",
+  dash_risk_one: "1 ticket aperto sta per superare il proprio SLA.",
+  dash_risk_many: "{n} ticket aperti stanno per superare il proprio SLA.",
+  dash_risk_cta: "Controlla coda",
+  login_statusline: "Console operativa · SLA attivo 24/7",
+  td_sla_live_label: "Rimanente",
 };

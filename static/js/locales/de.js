@@ -814,4 +814,20 @@ export default {
   pf_copy_id: "ProntoFix-ID kopieren",
   pf_id_copied: "ProntoFix-ID {id} kopiert",
   pf_add_id: "+ ProntoFix-ID",
+
+  // Phosphor-Konsole · Statuszeile und Theme-Varianten
+  statusbar_online: "Online",
+  statusbar_open: "Offen",
+  statusbar_unassigned: "Nicht zugewiesen",
+  statusbar_overdue: "Überfällig",
+  statusbar_search: "Suchen",
+  theme_amber: "Bernstein-Phosphor",
+  theme_green: "Grün-Phosphor",
+  theme_paper: "Helles Papier",
+  dash_risk_title: "SLA gefährdet",
+  dash_risk_one: "1 offenes Ticket droht sein SLA zu verpassen.",
+  dash_risk_many: "{n} offene Tickets drohen ihr SLA zu verpassen.",
+  dash_risk_cta: "Warteschlange prüfen",
+  login_statusline: "Konsole online · SLA aktiv 24/7",
+  td_sla_live_label: "Verbleibend",
 };

@@ -67,6 +67,17 @@ function eventTone(event) {
   return "";
 }
 
+function fmtClock(totalSeconds) {
+  const total = Math.max(0, Math.round(totalSeconds));
+  const days = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  const clock = `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return days ? `${days}d ${clock}` : clock;
+}
+
 export async function renderTicket(route) {
   const ticketId = Number(route.segments[1]);
   if (!ticketId) {
@@ -381,6 +392,12 @@ export async function renderTicket(route) {
                     <span class="value ${ui.raw(detail.state)}">${slaStateLabels[detail.state] || detail.state}</span>
                   </div>
                   <div class="sla-progress"><span class="${ui.raw(detail.state)}" style="width:${pct}%"></span></div>
+                  ${["on_track", "at_risk"].includes(detail.state) && detail.remaining_seconds != null ? ui.html`
+                    <span class="sla-countdown ${ui.raw(detail.state)}" data-sla-remaining="${Math.max(0, Math.round(detail.remaining_seconds))}">
+                      <span class="sla-countdown-label">${t("td_sla_live_label")}</span>
+                      <strong data-sla-clock>${fmtClock(detail.remaining_seconds)}</strong>
+                    </span>
+                  ` : ""}
                   <span class="sla-note">
                     ${detail.met_at
                       ? t("td_sla_met_in", { elapsed: ui.fmtDuration(elapsedSeconds), target: ui.fmtDuration(targetSeconds) })
@@ -421,6 +438,27 @@ export async function renderTicket(route) {
   return {
     html,
     mount(view) {
+      const clocks = [...view.querySelectorAll("[data-sla-remaining]")].map((node) => ({
+        node,
+        clock: node.querySelector("[data-sla-clock]"),
+        initial: Number(node.dataset.slaRemaining) || 0,
+        start: Date.now(),
+      }));
+      if (clocks.length) {
+        const timer = setInterval(() => {
+          if (!clocks[0].node.isConnected) {
+            clearInterval(timer);
+            return;
+          }
+          const elapsed = Math.floor((Date.now() - clocks[0].start) / 1000);
+          clocks.forEach(({ node, clock, initial }) => {
+            const left = Math.max(0, initial - elapsed);
+            if (clock) clock.textContent = fmtClock(left);
+            node.classList.toggle("expired", left <= 0);
+          });
+        }, 1000);
+      }
+
       view.querySelector("#copy-ref")?.addEventListener("click", async () => {
         if (await ui.copyText(ticket.ref)) ui.toast(t("td_ref_copied", { ref: ticket.ref }), "info");
       });

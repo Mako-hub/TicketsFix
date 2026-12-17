@@ -23,27 +23,53 @@ let authView = "login"; // "login" | "register" | "forgot" | "reset"
 
 /* ------------------------------------------------------------------- theme */
 
+const THEME_ORDER = ["dark", "green", "light"];
+const THEME_COLORS = { dark: "#080704", green: "#020704", light: "#f3f0e6" };
+
 function currentTheme() {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  const theme = document.documentElement.dataset.theme;
+  return theme === "light" || theme === "green" ? theme : "dark";
 }
 
-function themeIcon() {
-  return ui.icon(currentTheme() === "dark" ? "sun" : "moon");
+function themeLabel(theme = currentTheme()) {
+  return t(theme === "light" ? "theme_paper" : theme === "green" ? "theme_green" : "theme_amber");
 }
 
-function toggleTheme() {
-  const next = currentTheme() === "dark" ? "light" : "dark";
+function themeIcon(theme = currentTheme()) {
+  return ui.icon(theme === "light" ? "moon" : theme === "green" ? "zap" : "sun");
+}
+
+function applyTheme(theme) {
+  const next = theme === "light" || theme === "green" ? theme : "dark";
   document.documentElement.dataset.theme = next;
   try {
     localStorage.setItem("tf-theme", next);
   } catch (_) {
     /* ignore */
   }
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", THEME_COLORS[next]);
+  const iconHtml = themeIcon(next).value;
   document.querySelectorAll("[data-theme-icon]").forEach((node) => {
-    node.innerHTML = themeIcon().value;
+    node.innerHTML = iconHtml;
   });
+  const label = `${t("common_change_theme")} · ${themeLabel(next)}`;
   const toggle = document.getElementById("theme-toggle");
-  if (toggle) toggle.innerHTML = themeIcon().value;
+  if (toggle) {
+    toggle.innerHTML = iconHtml;
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("title", label);
+  }
+  return next;
+}
+
+function toggleTheme() {
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(currentTheme()) + 1) % THEME_ORDER.length];
+  const applied = applyTheme(next);
+  document
+    .getElementById("theme-switch")
+    ?.setAttribute("aria-checked", String(applied !== "light"));
 }
 
 /* ------------------------------------------------------------------ routing */
@@ -306,7 +332,7 @@ function shellHtml() {
               ${ui.raw(langOptionsHtml(getLang(), false))}
             </select>
           </label>
-          <button class="icon-btn" id="theme-toggle" aria-label="${t("common_change_theme")}" title="${t("common_change_theme")}">
+          <button class="icon-btn" id="theme-toggle" aria-label="${t("common_change_theme")} · ${themeLabel()}" title="${t("common_change_theme")} · ${themeLabel()}">
             ${themeIcon()}
           </button>
           <div class="notif-wrap">
@@ -337,6 +363,20 @@ function shellHtml() {
       </header>
 
       <main class="content" id="view" tabindex="-1"></main>
+
+      <footer class="statusbar" id="statusbar">
+        <span class="status-item"><span class="status-led" aria-hidden="true"></span>${t("statusbar_online")}</span>
+        <span class="status-item">${t("statusbar_open")} <b data-status-badge="open">${openBadge}</b></span>
+        ${staff ? ui.html`
+          <span class="status-item">${t("statusbar_unassigned")} <b data-status-badge="unassigned">${unassignedBadge}</b></span>
+          <span class="status-item">${t("statusbar_overdue")} <b data-status-badge="overdue" class="${overdueBadge ? "danger" : ""}">${overdueBadge}</b></span>
+        ` : ""}
+        <span class="status-spacer"></span>
+        <span class="status-item status-hint">
+          ${ui.icon("search", "icon-sm")}<kbd data-search-kbd>Ctrl K</kbd> ${t("statusbar_search")}
+        </span>
+        <span class="status-item status-brand">TicketsFix · makotech.ch</span>
+      </footer>
     </div>
   `;
 }
@@ -349,6 +389,13 @@ function updateBadges() {
     const value = badges[key] || 0;
     node.textContent = value || "";
     node.toggleAttribute("hidden", !value);
+  });
+  document.querySelectorAll("[data-status-badge]").forEach((node) => {
+    const key = node.dataset.statusBadge;
+    if (!key) return;
+    const value = badges[key] || 0;
+    node.textContent = String(value);
+    if (key === "overdue") node.classList.toggle("danger", value > 0);
   });
 }
 
@@ -423,6 +470,10 @@ function mountShell() {
   ui.render(app, shellHtml());
 
   document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+  app.querySelectorAll("[data-search-kbd]").forEach((node) => {
+    node.textContent = isMac ? "⌘ K" : "Ctrl K";
+  });
   document.getElementById("topbar-lang")?.addEventListener("change", (event) => {
     setLang(event.target.value);
   });
@@ -668,6 +719,19 @@ window.addEventListener("tf:unauthorized", () => {
   if (state.user) {
     ui.toast(t("err_session_expired"), "error");
     showLogin();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!state.user) return;
+  const input = document.getElementById("global-search-input");
+  if (!input) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    input.focus();
+    input.select();
+  } else if (event.key === "Escape" && document.activeElement === input) {
+    input.blur();
   }
 });
 

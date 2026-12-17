@@ -128,7 +128,7 @@ export async function renderProfile() {
                 <strong>${t("prof_dark_title")}</strong>
                 <small>${t("prof_dark_sub")}</small>
               </div>
-              <button class="switch" id="theme-switch" role="switch" aria-checked="${document.documentElement.dataset.theme === "dark"}"></button>
+              <button class="switch" id="theme-switch" role="switch" aria-checked="${document.documentElement.dataset.theme !== "light"}"></button>
             </div>
             <div class="field" style="margin-top:4px">
               <label for="profile-lang">${t("prof_lang_title")}</label>
@@ -229,7 +229,7 @@ export async function renderProfile() {
 
       view.querySelector("#theme-switch")?.addEventListener("click", () => {
         document.getElementById("theme-toggle")?.click();
-        const dark = document.documentElement.dataset.theme === "dark";
+        const dark = document.documentElement.dataset.theme !== "light";
         view.querySelector("#theme-switch").setAttribute("aria-checked", String(dark));
       });
 

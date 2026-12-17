@@ -814,4 +814,20 @@ export default {
   pf_copy_id: "Copy ProntoFix ID",
   pf_id_copied: "ProntoFix ID {id} copied",
   pf_add_id: "+ ProntoFix ID",
+
+  // Phosphor console · status line & theme variants
+  statusbar_online: "Online",
+  statusbar_open: "Open",
+  statusbar_unassigned: "Unassigned",
+  statusbar_overdue: "Overdue",
+  statusbar_search: "Search",
+  theme_amber: "Amber phosphor",
+  theme_green: "Green phosphor",
+  theme_paper: "Light paper",
+  dash_risk_title: "SLA at risk",
+  dash_risk_one: "1 open ticket is about to miss its SLA.",
+  dash_risk_many: "{n} open tickets are about to miss their SLA.",
+  dash_risk_cta: "Review queue",
+  login_statusline: "Console online · SLA active 24/7",
+  td_sla_live_label: "Remaining",
 };

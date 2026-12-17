@@ -814,4 +814,20 @@ export default {
   pf_copy_id: "Copier l'ID ProntoFix",
   pf_id_copied: "ID ProntoFix {id} copié",
   pf_add_id: "+ ID ProntoFix",
+
+  // Console phosphore · ligne d'état et variantes de thème
+  statusbar_online: "En ligne",
+  statusbar_open: "Ouverts",
+  statusbar_unassigned: "Non assignés",
+  statusbar_overdue: "En retard",
+  statusbar_search: "Rechercher",
+  theme_amber: "Ambre phosphore",
+  theme_green: "Vert phosphore",
+  theme_paper: "Papier clair",
+  dash_risk_title: "SLA à risque",
+  dash_risk_one: "1 ticket ouvert est sur le point de dépasser son SLA.",
+  dash_risk_many: "{n} tickets ouverts sont sur le point de dépasser leur SLA.",
+  dash_risk_cta: "Voir la file",
+  login_statusline: "Console opérationnelle · SLA actif 24/7",
+  td_sla_live_label: "Restant",
 };
