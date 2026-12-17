@@ -13,7 +13,7 @@ FastAPI + SQLite (WAL) + SPA vanilla en modules ES sans dépendances frontend, s
 
 | Tableau de bord | Ticket |
 | --- | --- |
-| ![Tableau de bord](docs/screenshots/dashboard-v2.png) | ![Ticket](docs/screenshots/ticket-v2.png) |
+| ![Tableau de bord](docs/screenshots/dashboard-v4.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
 
 | Tickets | Connexion |
 | --- | --- |
@@ -21,7 +21,7 @@ FastAPI + SQLite (WAL) + SPA vanilla en modules ES sans dépendances frontend, s
 
 | Paramètres (Mode clair) | Clients & Matériel |
 | --- | --- |
-| ![Paramètres](docs/screenshots/settings-light-v2.png) | ![Clients & Matériel](docs/screenshots/clients-v4.png) |
+| ![Paramètres](docs/screenshots/settings-light-v4.png) | ![Clients & Matériel](docs/screenshots/clients-v4.png) |
 
 ---
 

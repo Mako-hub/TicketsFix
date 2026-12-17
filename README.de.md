@@ -13,7 +13,7 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-v2.png) | ![Ticket](docs/screenshots/ticket-v2.png) |
+| ![Dashboard](docs/screenshots/dashboard-v4.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
 
 | Tickets | Anmeldung |
 | --- | --- |
@@ -21,7 +21,7 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 
 | Einstellungen (Hellmodus) | Kunden & Hardware |
 | --- | --- |
-| ![Einstellungen](docs/screenshots/settings-light-v2.png) | ![Kunden & Hardware](docs/screenshots/clients-v4.png) |
+| ![Einstellungen](docs/screenshots/settings-light-v4.png) | ![Kunden & Hardware](docs/screenshots/clients-v4.png) |
 
 ---
 
