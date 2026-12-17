@@ -10,29 +10,29 @@ const PALETTE = [
   "#8b5cf6", "#eab308", "#14b8a6", "#ef4444", "#84cc16",
 ];
 
+function roleTagCls(role) {
+  return role === "admin" ? "st-open" : role === "agent" ? "st-in_progress" : "st-closed";
+}
+
 function userRow(user, admin) {
+  const load = user.assigned_active || 0;
   return ui.html`
-    <tr data-user="${user.id}" data-role="${user.role}">
-      <td>
-        <div class="user-cell">
-          ${ui.avatar(user)}
-          <div style="min-width:0">
-            <div class="name">${user.name} ${user.role === "admin" ? ui.roleChip("admin") : ""}</div>
-            <div class="email">${user.email}</div>
-          </div>
-        </div>
-      </td>
-      <td>${ui.roleChip(user.role)}</td>
-      <td><span class="muted-text">${user.title || "—"}</span></td>
-      <td><span class="status-dot ${user.is_active ? "" : "off"}">${user.is_active ? t("common_active") : t("common_inactive")}</span></td>
-      <td class="nowrap"><span class="muted-text">${t("usr_active_load", { n: user.assigned_active || 0 })}</span></td>
-      <td><span class="muted-text">${user.last_login_at ? ui.fmtRelative(user.last_login_at) : t("common_never")}</span></td>
+    <tr class="${admin ? "clickable" : ""}" data-user="${user.id}" data-role="${user.role}" data-active="${user.is_active ? "1" : "0"}" tabindex="${admin ? "0" : "-1"}">
+      <td class="sc-name" title="${user.name}"><span class="s-name">${user.name}</span></td>
+      <td class="sc-email s-mono" title="${user.email}">${user.email}</td>
+      <td class="sc-role"><span class="s-tag ${ui.raw(roleTagCls(user.role))}">${ui.roleLabel(user.role)}</span></td>
+      <td class="sc-title" title="${user.title || ""}">${user.title || "—"}</td>
+      <td class="sc-status"><span class="s-tag ${user.is_active ? "st-resolved" : "st-closed"}">${user.is_active ? t("common_active") : t("common_inactive")}</span></td>
+      <td class="sc-load"><span class="s-num ${load ? "is-accent" : "is-zero"}">${t("usr_active_load", { n: load })}</span></td>
+      <td class="sc-login s-mono">${user.last_login_at ? ui.fmtRelative(user.last_login_at) : t("common_never")}</td>
       ${admin ? ui.html`
-        <td class="nowrap" style="text-align:right">
-          <button class="icon-btn" data-edit-user="${user.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${user.name}">${ui.icon("edit")}</button>
-          ${user.is_active
-            ? ui.html`<button class="icon-btn" data-disable-user="${user.id}" title="${t("usr_deactivate")}" aria-label="${t("usr_deactivate")} ${user.name}">${ui.icon("x-circle")}</button>`
-            : ui.html`<button class="icon-btn" data-enable-user="${user.id}" title="${t("usr_reactivate")}" aria-label="${t("usr_reactivate")} ${user.name}">${ui.icon("check-circle")}</button>`}
+        <td class="sc-actions">
+          <span class="s-actions">
+            <button type="button" class="s-act-btn" data-edit-user="${user.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${user.name}">${ui.icon("edit")}</button>
+            ${user.is_active
+              ? ui.html`<button type="button" class="s-act-btn danger" data-disable-user="${user.id}" title="${t("usr_deactivate")}" aria-label="${t("usr_deactivate")} ${user.name}">${ui.icon("x-circle")}</button>`
+              : ui.html`<button type="button" class="s-act-btn" data-enable-user="${user.id}" title="${t("usr_reactivate")}" aria-label="${t("usr_reactivate")} ${user.name}">${ui.icon("check-circle")}</button>`}
+          </span>
         </td>` : ""}
     </tr>
   `;
@@ -162,38 +162,38 @@ export async function renderUsers() {
   };
 
   const html = ui.html`
-    <div class="page-head">
-      <div>
-        <p class="page-eyebrow">${t("usr_eyebrow")}</p>
-        <h1 class="page-title">${t("usr_title")}</h1>
-        <p class="page-sub">${t("usr_sub", { staff: counts.staff, req: counts.requesters, inactive: counts.inactive })}</p>
+    <div class="sheet-head">
+      <div class="sheet-title-wrap">
+        <h1 class="sheet-title">${t("usr_title")}</h1>
+        <span class="sheet-count">${t("usr_sub", { staff: counts.staff, req: counts.requesters, inactive: counts.inactive })}</span>
       </div>
-      <div class="page-actions">
-        ${state.company?.slug ? ui.html`<button class="btn" id="copy-join-link">${ui.icon("copy")} ${t("usr_copy_portal")}</button>` : ""}
-        ${admin ? ui.html`<button class="btn btn-primary" id="new-user">${ui.icon("plus")} ${t("usr_new")}</button>` : ""}
+      <div class="sheet-actions">
+        ${state.company?.slug ? ui.html`<button class="btn btn-sm" id="copy-join-link">${ui.icon("copy")} ${t("usr_copy_portal")}</button>` : ""}
+        ${admin ? ui.html`<button class="btn btn-primary btn-sm" id="new-user">${ui.icon("plus")} ${t("usr_new")}</button>` : ""}
       </div>
     </div>
 
-    <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-      <article class="kpi" style="--kpi-color:var(--primary)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("users")}</span></div>
-        <p class="kpi-value">${counts.staff}</p>
-        <p class="kpi-label">${t("usr_kpi_staff")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--info)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("user")}</span></div>
-        <p class="kpi-value">${counts.requesters}</p>
-        <p class="kpi-label">${t("usr_kpi_requesters")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--muted-2)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("shield")}</span></div>
-        <p class="kpi-value">${counts.inactive}</p>
-        <p class="kpi-label">${t("usr_kpi_inactive")}</p>
-      </article>
-    </div>
+    <section class="tracker-strip tracker-strip-4" aria-label="${t("dash_kpis_aria")}">
+      <button type="button" class="tracker-cell active" data-usr-bucket="">
+        <span class="tracker-num">${counts.total}</span>
+        <span class="tracker-lbl">${t("tk_total_label")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-open" data-usr-bucket="staff">
+        <span class="tracker-num">${counts.staff}</span>
+        <span class="tracker-lbl">${t("usr_kpi_staff")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-info" data-usr-bucket="requester">
+        <span class="tracker-num">${counts.requesters}</span>
+        <span class="tracker-lbl">${t("usr_kpi_requesters")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-muted" data-usr-bucket="inactive">
+        <span class="tracker-num">${counts.inactive}</span>
+        <span class="tracker-lbl">${t("usr_kpi_inactive")}</span>
+      </button>
+    </section>
 
-    <section class="card table-card">
-      <div class="toolbar">
+    <section class="card sheet-card">
+      <div class="sheet-toolbar">
         <div class="search-field">
           ${ui.icon("search")}
           <input class="input" id="user-search" type="search" placeholder="${t("usr_search")}" aria-label="${t("common_search")}">
@@ -202,20 +202,23 @@ export async function renderUsers() {
           <option value="">${t("usr_all_roles")}</option>
           ${ui.options(ui.roleMap(), "")}
         </select>
-        <div class="toolbar-spacer"></div>
-        <span class="muted-text" id="user-count">${t(users.length === 1 ? "usr_count_one" : "usr_count_many", { n: users.length })}</span>
+        <button class="icon-btn sheet-reset" id="clear-users" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}" disabled>
+          ${ui.icon("refresh")}
+        </button>
+        <span class="sheet-tb-count" id="user-count">${t(users.length === 1 ? "usr_count_one" : "usr_count_many", { n: users.length })}</span>
       </div>
-      <div style="overflow-x:auto">
-        <table class="table" id="users-table">
+      <div class="sheet-wrap">
+        <table class="sheet-table sheet-users" id="users-table">
           <thead>
             <tr>
-              <th>${t("usr_col_person")}</th>
-              <th>${t("usr_col_role")}</th>
-              <th>${t("usr_col_title")}</th>
-              <th>${t("usr_col_status")}</th>
-              <th>${t("usr_col_load")}</th>
-              <th>${t("usr_col_last_login")}</th>
-              ${admin ? ui.html`<th style="text-align:right">${t("usr_col_actions")}</th>` : ""}
+              <th class="sc-name">${t("field_name")}</th>
+              <th class="sc-email">${t("field_email")}</th>
+              <th class="sc-role">${t("usr_col_role")}</th>
+              <th class="sc-title">${t("usr_col_title")}</th>
+              <th class="sc-status">${t("usr_col_status")}</th>
+              <th class="sc-load">${t("usr_col_load")}</th>
+              <th class="sc-login">${t("usr_col_last_login")}</th>
+              ${admin ? ui.html`<th class="sc-actions">${t("usr_col_actions")}</th>` : ""}
             </tr>
           </thead>
           <tbody>
@@ -232,6 +235,14 @@ export async function renderUsers() {
       const search = view.querySelector("#user-search");
       const role = view.querySelector("#user-role-filter");
       const count = view.querySelector("#user-count");
+      const clearBtn = view.querySelector("#clear-users");
+      let bucket = "";
+
+      function syncTiles() {
+        view.querySelectorAll("[data-usr-bucket]").forEach((btn) => {
+          btn.classList.toggle("active", (btn.dataset.usrBucket || "") === bucket);
+        });
+      }
 
       function filter() {
         const term = search.value.trim().toLowerCase();
@@ -239,14 +250,61 @@ export async function renderUsers() {
         let visible = 0;
         view.querySelectorAll("tbody tr[data-user]").forEach((row) => {
           const text = row.textContent.toLowerCase();
-          const show = (!term || text.includes(term)) && (!wanted || row.dataset.role === wanted);
+          const isAct = row.dataset.active === "1";
+          const r = row.dataset.role;
+          let matchBucket = true;
+          if (bucket === "staff") matchBucket = r !== "requester" && isAct;
+          else if (bucket === "requester") matchBucket = r === "requester" && isAct;
+          else if (bucket === "inactive") matchBucket = !isAct;
+          const show = matchBucket && (!term || text.includes(term)) && (!wanted || r === wanted);
           row.hidden = !show;
           if (show) visible += 1;
         });
         count.textContent = t(visible === 1 ? "usr_count_one" : "usr_count_many", { n: visible });
+        if (clearBtn) clearBtn.disabled = !term && !wanted && !bucket;
       }
       search.addEventListener("input", ui.debounce(filter, 180));
-      role.addEventListener("change", filter);
+      role.addEventListener("change", () => {
+        if (role.value && bucket) {
+          bucket = "";
+          syncTiles();
+        }
+        filter();
+      });
+      view.querySelectorAll("[data-usr-bucket]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.usrBucket || "";
+          bucket = next && bucket === next ? "" : next;
+          if (bucket) role.value = "";
+          syncTiles();
+          filter();
+        });
+      });
+      clearBtn?.addEventListener("click", () => {
+        search.value = "";
+        role.value = "";
+        bucket = "";
+        syncTiles();
+        filter();
+      });
+
+      if (admin) {
+        view.querySelectorAll("tbody tr[data-user]").forEach((row) => {
+          row.addEventListener("click", (event) => {
+            if (event.target.closest("button, a")) return;
+            const user = users.find((u) => String(u.id) === row.dataset.user);
+            if (user) openUserModal({ user, onSaved: () => window.dispatchEvent(new Event("tf:refresh")) });
+          });
+          row.addEventListener("keydown", (event) => {
+            if (event.target.closest("button, a")) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              const user = users.find((u) => String(u.id) === row.dataset.user);
+              if (user) openUserModal({ user, onSaved: () => window.dispatchEvent(new Event("tf:refresh")) });
+            }
+          });
+        });
+      }
 
       view.querySelector("#copy-join-link")?.addEventListener("click", async () => {
         const url = `${window.location.origin}/#/join/${state.company.slug}`;

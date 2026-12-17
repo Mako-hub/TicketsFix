@@ -223,22 +223,24 @@ export function openClientDetail(client, { onChanged = null } = {}) {
 /* --------------------------------------------------------------------- vista */
 
 function clientRow(item) {
+  const eqCount = item.equipment_count || 0;
+  const openCount = item.open_tickets || 0;
   return ui.html`
-    <tr data-client="${item.id}">
-      <td>
-        <div style="min-width:0">
-          <button class="equip-name-btn" data-view-client="${item.id}">${item.name}</button>
-          ${item.contact_name ? ui.html`<div class="muted-text" style="font-size:12px">${item.contact_name}</div>` : ""}
-        </div>
+    <tr class="clickable" data-client="${item.id}" data-open="${openCount}" data-has-email="${item.email ? "1" : "0"}" tabindex="0">
+      <td class="sc-name" title="${item.name}">
+        <span class="s-name">${item.name}</span>
       </td>
-      <td><span class="muted-text">${item.phone || "—"}</span></td>
-      <td><span class="muted-text">${item.email || "—"}</span></td>
-      <td><span class="badge st-open no-dot">${item.equipment_count || 0}</span></td>
-      <td><span class="badge ${ui.raw((item.open_tickets || 0) > 0 ? "st-waiting" : "st-closed")} no-dot">${item.open_tickets || 0}</span></td>
-      <td class="nowrap" style="text-align:right">
-        <button class="icon-btn" data-client-ticket="${item.id}" title="${t("cli_open_ticket")}" aria-label="${t("cli_open_ticket")} ${item.name}">${ui.icon("ticket")}</button>
-        <button class="icon-btn" data-edit-client="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
-        <button class="icon-btn" data-delete-client="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}" style="color:var(--danger)">${ui.icon("trash")}</button>
+      <td class="sc-contact" title="${item.contact_name || ""}">${item.contact_name || "—"}</td>
+      <td class="sc-phone s-mono" title="${item.phone || ""}">${item.phone || "—"}</td>
+      <td class="sc-email s-mono" title="${item.email || ""}">${item.email || "—"}</td>
+      <td class="sc-equip"><span class="s-num ${eqCount ? "is-accent" : "is-zero"}">${eqCount}</span></td>
+      <td class="sc-open"><span class="s-num ${openCount ? "is-hot" : "is-zero"}">${openCount}</span></td>
+      <td class="sc-actions">
+        <span class="s-actions">
+          <button type="button" class="s-act-btn" data-client-ticket="${item.id}" title="${t("cli_open_ticket")}" aria-label="${t("cli_open_ticket")} ${item.name}">${ui.icon("ticket")}</button>
+          <button type="button" class="s-act-btn" data-edit-client="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
+          <button type="button" class="s-act-btn danger" data-delete-client="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}">${ui.icon("trash")}</button>
+        </span>
       </td>
     </tr>
   `;
@@ -246,6 +248,7 @@ function clientRow(item) {
 
 export async function renderClients(route) {
   const search = route.query?.q || "";
+  const quick = route.query?.filter || "";
   const params = new URLSearchParams();
   if (search) params.set("q", search);
 
@@ -261,68 +264,80 @@ export async function renderClients(route) {
     { equipment: 0, open: 0, withEmail: 0 }
   );
 
+  const visibleItems = items.filter((item) => {
+    if (quick === "open") return (item.open_tickets || 0) > 0;
+    if (quick === "email") return Boolean(item.email);
+    if (quick === "equipment") return (item.equipment_count || 0) > 0;
+    return true;
+  });
+
   const refresh = () => refreshView();
   const findItem = (id) => items.find((item) => String(item.id) === String(id));
+  const setQuick = (next) => {
+    const p = new URLSearchParams();
+    if (search) p.set("q", search);
+    if (next && next !== quick) p.set("filter", next);
+    const qs = p.toString();
+    window.location.hash = `#/clients${qs ? `?${qs}` : ""}`;
+  };
 
   const html = ui.html`
-    <div class="page-head">
-      <div>
-        <p class="page-eyebrow">${t("nav_workspace")}</p>
-        <h1 class="page-title">${t("cli_title")}</h1>
-        <p class="page-sub">${t("cli_sub")}</p>
+    <div class="sheet-head">
+      <div class="sheet-title-wrap">
+        <h1 class="sheet-title">${t("cli_title")}</h1>
+        <span class="sheet-count" id="client-count">${t("cli_count", { n: visibleItems.length })}</span>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-primary" id="new-client">${ui.icon("plus")} ${t("cli_new_btn")}</button>
+      <div class="sheet-actions">
+        <button class="btn btn-primary btn-sm" id="new-client">${ui.icon("plus")} ${t("cli_new_btn")}</button>
       </div>
     </div>
 
-    <div class="kpi-grid">
-      <article class="kpi" style="--kpi-color:var(--primary)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("users")}</span></div>
-        <p class="kpi-value">${items.length}</p>
-        <p class="kpi-label">${t("cli_kpi_total")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--info, #0ea5e9)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("device")}</span></div>
-        <p class="kpi-value">${counts.equipment}</p>
-        <p class="kpi-label">${t("cli_kpi_equipment")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--warning)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("ticket")}</span></div>
-        <p class="kpi-value">${counts.open}</p>
-        <p class="kpi-label">${t("cli_kpi_open")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--success)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("mail")}</span></div>
-        <p class="kpi-value">${counts.withEmail}</p>
-        <p class="kpi-label">${t("cli_kpi_email")}</p>
-      </article>
-    </div>
+    <section class="tracker-strip tracker-strip-4" aria-label="${t("dash_kpis_aria")}">
+      <button type="button" class="tracker-cell st-open ${!quick ? "active" : ""}" data-cli-filter="">
+        <span class="tracker-num">${items.length}</span>
+        <span class="tracker-lbl">${t("cli_kpi_total")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-info ${quick === "equipment" ? "active" : ""}" data-cli-filter="equipment">
+        <span class="tracker-num">${counts.equipment}</span>
+        <span class="tracker-lbl">${t("cli_kpi_equipment")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-waiting ${quick === "open" ? "active" : ""}" data-cli-filter="open">
+        <span class="tracker-num">${counts.open}</span>
+        <span class="tracker-lbl">${t("cli_kpi_open")}</span>
+      </button>
+      <button type="button" class="tracker-cell st-resolved ${quick === "email" ? "active" : ""}" data-cli-filter="email">
+        <span class="tracker-num">${counts.withEmail}</span>
+        <span class="tracker-lbl">${t("cli_kpi_email")}</span>
+      </button>
+    </section>
 
-    <section class="card table-card">
-      <div class="toolbar">
+    <section class="card sheet-card">
+      <div class="sheet-toolbar">
         <div class="search-field">
           ${ui.icon("search")}
           <input class="input" id="client-search" type="search" value="${search}" placeholder="${t("cli_search_ph")}" aria-label="${t("cli_search_ph")}">
         </div>
-        <div class="toolbar-spacer"></div>
-        <span class="muted-text" id="client-count">${t("cli_count", { n: items.length })}</span>
+        <button class="icon-btn sheet-reset" id="clear-clients" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${search || quick ? "" : " disabled"}>
+          ${ui.icon("refresh")}
+        </button>
+        <span class="sheet-tb-count">${t("cli_count", { n: visibleItems.length })}</span>
       </div>
-      <div style="overflow-x:auto">
-        ${items.length
+      <div class="sheet-wrap">
+        ${visibleItems.length
           ? ui.html`
-            <table class="table">
+            <table class="sheet-table sheet-clients">
               <thead>
                 <tr>
-                  <th>${t("cli_col_name")}</th>
-                  <th>${t("cli_col_phone")}</th>
-                  <th>${t("cli_col_email")}</th>
-                  <th>${t("cli_col_equipment")}</th>
-                  <th>${t("cli_col_open")}</th>
-                  <th style="text-align:right">${t("common_actions")}</th>
+                  <th class="sc-name">${t("cli_col_name")}</th>
+                  <th class="sc-contact">${t("cli_field_contact")}</th>
+                  <th class="sc-phone">${t("cli_col_phone")}</th>
+                  <th class="sc-email">${t("cli_col_email")}</th>
+                  <th class="sc-equip">${t("cli_col_equipment")}</th>
+                  <th class="sc-open">${t("cli_col_open")}</th>
+                  <th class="sc-actions">${t("common_actions")}</th>
                 </tr>
               </thead>
-              <tbody>${items.map((item) => clientRow(item))}</tbody>
+              <tbody>${visibleItems.map((item) => clientRow(item))}</tbody>
             </table>`
           : ui.emptyState({
               iconName: "users",
@@ -340,9 +355,20 @@ export async function renderClients(route) {
       const searchInput = view.querySelector("#client-search");
       const applySearch = () => {
         const value = searchInput?.value.trim() || "";
-        window.location.hash = `#/clients${value ? `?q=${encodeURIComponent(value)}` : ""}`;
+        const p = new URLSearchParams();
+        if (value) p.set("q", value);
+        if (quick) p.set("filter", quick);
+        const qs = p.toString();
+        window.location.hash = `#/clients${qs ? `?${qs}` : ""}`;
       };
       searchInput?.addEventListener("input", ui.debounce(applySearch, 380));
+
+      view.querySelectorAll("[data-cli-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => setQuick(btn.dataset.cliFilter || ""));
+      });
+      view.querySelector("#clear-clients")?.addEventListener("click", () => {
+        window.location.hash = "#/clients";
+      });
 
       const openNew = () =>
         openClientModal({
@@ -354,10 +380,19 @@ export async function renderClients(route) {
       view.querySelector("#new-client")?.addEventListener("click", openNew);
       view.querySelector("#empty-new-client")?.addEventListener("click", openNew);
 
-      view.querySelectorAll("[data-view-client]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const item = findItem(btn.dataset.viewClient);
+      view.querySelectorAll("tr[data-client]").forEach((row) => {
+        row.addEventListener("click", (event) => {
+          if (event.target.closest("button, a")) return;
+          const item = findItem(row.dataset.client);
           if (item) openClientDetail(item, { onChanged: refresh });
+        });
+        row.addEventListener("keydown", (event) => {
+          if (event.target.closest("button, a")) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            const item = findItem(row.dataset.client);
+            if (item) openClientDetail(item, { onChanged: refresh });
+          }
         });
       });
       view.querySelectorAll("[data-edit-client]").forEach((btn) => {
