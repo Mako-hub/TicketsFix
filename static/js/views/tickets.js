@@ -1,4 +1,5 @@
-/* Tickets list view with filters, bulk actions and pagination. */
+/* Tickets list view — compact spreadsheet/tracker layout with summary strip,
+   single-line rows, inline filters, bulk actions and pagination. */
 
 import { api, apiPost } from "../api.js";
 import * as ui from "../ui.js";
@@ -42,20 +43,50 @@ function setFilter(key, value) {
   go(query);
 }
 
+function slaText(ticket) {
+  const sla = ticket.sla || {};
+  const closed = ["resolved", "closed"].includes(ticket.status);
+  const st = closed ? (sla.resolution?.state || "none") : sla.overall || "none";
+  if (st === "none") return { cls: "none", label: "—" };
+  if (st === "breached") {
+    const cands = [sla.response, sla.resolution]
+      .filter((p) => p && p.state === "breached" && typeof p.remaining_seconds === "number")
+      .map((p) => -p.remaining_seconds);
+    return {
+      cls: "breached",
+      label: cands.length ? t("sla_breached_dur", { dur: ui.fmtDuration(Math.min(...cands)) }) : t("sla_breached"),
+    };
+  }
+  if (st === "at_risk") {
+    const cands = [sla.resolution, sla.response]
+      .filter((p) => p && typeof p.remaining_seconds === "number" && p.remaining_seconds > 0)
+      .map((p) => p.remaining_seconds);
+    return {
+      cls: "at_risk",
+      label: cands.length ? t("sla_remaining", { dur: ui.fmtDuration(Math.min(...cands)) }) : t("sla_at_risk"),
+    };
+  }
+  if (st === "met") return { cls: "met", label: t("sla_met") };
+  return { cls: "on_track", label: t("sla_on_track") };
+}
+
 export async function renderTickets(route) {
   const query = route.query || {};
   const page = Math.max(1, Number(query.page) || 1);
   const staff = isStaff();
 
   if (!state.meta) await loadMeta();
-  const data = await api(
-    "/tickets?" +
-      new URLSearchParams({
-        ...Object.fromEntries(Object.entries(query).filter(([, v]) => v)),
-        page: String(page),
-        per_page: "15",
-      }).toString()
-  );
+  const [data, summary] = await Promise.all([
+    api(
+      "/tickets?" +
+        new URLSearchParams({
+          ...Object.fromEntries(Object.entries(query).filter(([, v]) => v)),
+          page: String(page),
+          per_page: "30",
+        }).toString()
+    ),
+    api("/dashboard").catch(() => null),
+  ]);
 
   const categories = state.meta?.categories || [];
   const agents = state.meta?.agents || [];
@@ -89,25 +120,71 @@ export async function renderTickets(route) {
   ).toString();
   const exportUrl = `/api/tickets/export.csv${exportParams ? `?${exportParams}` : ""}`;
 
+  // Summary strip metrics (total, priority bars, 4 key statuses)
+  const sc = summary?.status_counts || {};
+  const pc = summary?.priority_counts || {};
+  const totalAll = summary
+    ? Object.values(sc).reduce((sum, n) => sum + (Number(n) || 0), 0)
+    : data.total;
+  const priKeys = ["urgent", "high", "normal", "low"];
+  const priMax = Math.max(1, ...priKeys.map((k) => Number(pc[k]) || 0));
+  const stripStatuses = ["in_progress", "open", "waiting", "resolved"];
+
   const html = ui.html`
-    <div class="page-head">
-      <div>
-        <p class="page-eyebrow">${query.view === "mine" ? t("tk_eyebrow_mine") : query.view === "unassigned" ? t("tk_eyebrow_unassigned") : t("tk_eyebrow_default")}</p>
-        <h1 class="page-title">${query.view ? viewLabel(query.view) : t("nav_tickets")}</h1>
-        <p class="page-sub">
+    <div class="sheet-head">
+      <div class="sheet-title-wrap">
+        <h1 class="sheet-title">${query.view ? viewLabel(query.view) : t("nav_tickets")}</h1>
+        <span class="sheet-count">
           ${data.total} ${data.total === 1 ? t("tk_count_one") : t("tk_count_many")}
-          ${query.q ? t("tk_count_query", { q: query.q }) : staff ? t("tk_count_total") : t("tk_count_yours")}
-        </p>
+          ${query.q ? t("tk_count_query", { q: query.q }) : ""}
+        </span>
       </div>
-      <div class="page-actions">
-        <a class="btn" href="${exportUrl}" download>${ui.icon("download")} ${t("tk_export_csv")}</a>
-        <a class="btn" href="#/dashboard">${ui.icon("grid")} ${t("nav_dashboard")}</a>
-        <button class="btn btn-primary" id="new-ticket">${ui.icon("plus")} ${t("dash_new_ticket")}</button>
+      <div class="sheet-actions">
+        <a class="btn btn-sm" href="${exportUrl}" download>${ui.icon("download")} ${t("tk_export_csv")}</a>
+        <a class="btn btn-sm" href="#/dashboard">${ui.icon("grid")} ${t("nav_dashboard")}</a>
+        <button class="btn btn-primary btn-sm" id="new-ticket">${ui.icon("plus")} ${t("dash_new_ticket")}</button>
       </div>
     </div>
 
-    <section class="card table-card">
-      <div class="toolbar">
+    ${summary ? ui.html`
+      <section class="tracker-strip" aria-label="${t("dash_kpis_aria")}">
+        <button type="button" class="tracker-cell tracker-total ${!query.status && !query.priority && !query.view && !query.sla ? "active" : ""}" data-strip-reset>
+          <span class="tracker-num">${totalAll}</span>
+          <span class="tracker-lbl">${t("tk_total_label")}</span>
+        </button>
+
+        <div class="tracker-chart" role="group" aria-label="${t("tk_col_priority")}">
+          ${priKeys.map((p) => {
+            const count = Number(pc[p]) || 0;
+            const pct = count ? Math.max(16, Math.round((count / priMax) * 100)) : 6;
+            const active = query.priority === p;
+            return ui.html`
+              <button type="button" class="tracker-bar-col ${active ? "active" : ""}" data-strip-priority="${p}" title="${priorities[p].label}: ${count}">
+                <span class="tracker-bar-val">${count}</span>
+                <span class="tracker-bar-track"><span class="tracker-bar-fill pri-${p}" style="height:${pct}%"></span></span>
+                <span class="tracker-bar-lbl">${priorities[p].label}</span>
+              </button>
+            `;
+          })}
+        </div>
+
+        <div class="tracker-statuses" role="group" aria-label="${t("tk_col_status")}">
+          ${stripStatuses.map((st) => {
+            const count = Number(sc[st]) || 0;
+            const active = query.status === st;
+            return ui.html`
+              <button type="button" class="tracker-cell tracker-st st-${st} ${active ? "active" : ""}" data-strip-status="${st}">
+                <span class="tracker-num">${count}</span>
+                <span class="tracker-lbl">${statuses[st].label}</span>
+              </button>
+            `;
+          })}
+        </div>
+      </section>
+    ` : ""}
+
+    <section class="card sheet-card">
+      <div class="sheet-toolbar">
         <div class="search-field">
           ${ui.icon("search")}
           <input class="input" id="filter-q" type="search" value="${query.q || ""}" placeholder="${t("tk_search_placeholder")}" aria-label="${t("nav_search_aria")}">
@@ -131,17 +208,16 @@ export async function renderTickets(route) {
               (agent) => ui.html`<option value="${agent.id}"${ui.raw(String(agent.id) === String(query.assignee || "") ? " selected" : "")}>${agent.name}</option>`
             )}
           </select>` : ""}
-        <div class="toolbar-spacer"></div>
         <select class="select" id="filter-sort" aria-label="${t("tk_sort_updated")}">
           ${ui.options(sortMap(), query.sort || "updated")}
         </select>
-        <button class="icon-btn" id="clear-filters" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${activeFilters.length ? "" : " disabled"}>
+        <button class="icon-btn sheet-reset" id="clear-filters" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${activeFilters.length ? "" : " disabled"}>
           ${ui.icon("refresh")}
         </button>
       </div>
 
       ${activeFilters.length ? ui.html`
-        <div class="active-filters">
+        <div class="active-filters sheet-filters">
           ${activeFilters.map(
             (chip) => ui.html`
               <span class="filter-chip">
@@ -171,52 +247,46 @@ export async function renderTickets(route) {
         </div>
       ` : ""}
 
-      <div style="overflow-x:auto">
+      <div class="sheet-wrap">
         ${data.items.length
           ? ui.html`
-            <table class="table">
+            <table class="sheet-table">
               <thead>
                 <tr>
-                  ${staff ? ui.html`<th class="col-check"><input type="checkbox" id="select-all" aria-label="${t("tk_select_all")}"></th>` : ""}
-                  <th class="col-ref">${t("tk_col_ref")}</th>
-                  <th class="col-subject">${t("tk_col_subject")}</th>
-                  <th class="col-person">${t("tk_col_requester")}</th>
-                  <th class="col-pri">${t("tk_col_priority")}</th>
-                  <th class="col-status">${t("tk_col_status")}</th>
-                  <th class="col-sla">${t("tk_col_sla")}</th>
-                  <th class="col-date">${t("tk_col_updated")}</th>
+                  ${staff ? ui.html`<th class="sc-check"><input type="checkbox" id="select-all" aria-label="${t("tk_select_all")}"></th>` : ""}
+                  <th class="sc-ref">${t("tk_col_ref")}</th>
+                  <th class="sc-date">${t("tk_col_opened")}</th>
+                  <th class="sc-req">${t("tk_col_requester")}</th>
+                  <th class="sc-subj">${t("tk_col_subject")}</th>
+                  ${staff ? ui.html`<th class="sc-agent">${t("tk_assignee_fallback")}</th>` : ""}
+                  <th class="sc-status">${t("tk_col_status")}</th>
+                  <th class="sc-pri">${t("tk_col_priority")}</th>
+                  <th class="sc-sla">${t("tk_col_sla")}</th>
                 </tr>
               </thead>
               <tbody>
-                ${data.items.map(
-                  (ticket) => ui.html`
+                ${data.items.map((ticket) => {
+                  const st = statuses[ticket.status] || statuses.open;
+                  const pri = priorities[ticket.priority] || priorities.normal;
+                  const sla = slaText(ticket);
+                  const requester = ticket.client?.name || ticket.requester?.name || "—";
+                  const assignee = ticket.assignee?.name || "—";
+                  return ui.html`
                     <tr class="clickable" data-ticket="${ticket.id}" tabindex="0">
-                      ${staff ? ui.html`<td class="col-check"><input type="checkbox" class="row-check" value="${ticket.id}" aria-label="${ticket.ref}"></td>` : ""}
-                      <td><span class="ref-code">${ticket.ref}</span></td>
-                      <td>
-                        <div class="ticket-subject">
-                          <strong>${ticket.subject}</strong>
-                          <div class="tags">
-                            ${ticket.category ? ui.html`<span class="tag">${ticket.category.name}</span>` : ""}
-                            ${ticket.tags.slice(0, 3).map((tag) => ui.html`<span class="tag">#${tag}</span>`)}
-                            ${ticket.comments_count ? ui.html`<span class="tag">${ui.icon("message")}${ticket.comments_count}</span>` : ""}
-                            ${ticket.attachments_count ? ui.html`<span class="tag">${ui.icon("paperclip")}${ticket.attachments_count}</span>` : ""}
-                          </div>
-                        </div>
+                      ${staff ? ui.html`<td class="sc-check"><input type="checkbox" class="row-check" value="${ticket.id}" aria-label="${ticket.ref}"></td>` : ""}
+                      <td class="sc-ref"><span class="s-ref">${ticket.ref}</span></td>
+                      <td class="sc-date" title="${ui.fmtDateTime(ticket.created_at)}">${ui.fmtShortDate(ticket.created_at)}</td>
+                      <td class="sc-req" title="${requester}">${requester}</td>
+                      <td class="sc-subj" title="${ticket.subject}">
+                        <span class="s-subj">${ticket.subject}</span>${ticket.comments_count ? ui.html`<span class="s-meta"> (${ticket.comments_count})</span>` : ""}
                       </td>
-                      <td>
-                        <div class="person">
-                          ${ui.avatar(ticket.requester, "avatar-sm")}
-                          <span class="name">${ticket.requester?.name || "—"}</span>
-                        </div>
-                      </td>
-                      <td>${ui.priorityBadge(ticket.priority)}</td>
-                      <td>${ui.statusBadge(ticket.status)}</td>
-                      <td>${ui.slaBadge(ticket)}</td>
-                      <td><span class="muted-text">${ui.fmtRelative(ticket.last_activity_at)}</span></td>
+                      ${staff ? ui.html`<td class="sc-agent ${ticket.assignee ? "" : "is-empty"}" title="${assignee}">${assignee}</td>` : ""}
+                      <td class="sc-status"><span class="s-tag ${ui.raw(st.cls)}">${st.label}</span></td>
+                      <td class="sc-pri"><span class="s-tag ${ui.raw(pri.cls)}">${pri.label}</span></td>
+                      <td class="sc-sla"><span class="s-sla ${ui.raw(sla.cls)}">${sla.label}</span></td>
                     </tr>
-                  `
-                )}
+                  `;
+                })}
               </tbody>
             </table>
           `
@@ -229,7 +299,7 @@ export async function renderTickets(route) {
       </div>
 
       ${data.pages > 1 ? ui.html`
-        <nav class="pagination" aria-label="Pagination">
+        <nav class="pagination sheet-pagination" aria-label="Pagination">
           <span>${t("tk_pagination", { from: (data.page - 1) * data.per_page + 1, to: Math.min(data.total, data.page * data.per_page), total: data.total })}</span>
           <div class="pages">
             <button class="page-btn" data-page="${data.page - 1}" ${data.page <= 1 ? "disabled" : ""} aria-label="${t("tk_prev_page")}">${ui.icon("chevron-left", "icon-sm")}</button>
@@ -250,6 +320,20 @@ export async function renderTickets(route) {
     mount(view) {
       view.querySelector("#new-ticket")?.addEventListener("click", () => openTicketComposer());
       view.querySelector("#empty-new")?.addEventListener("click", () => openTicketComposer());
+
+      view.querySelector("[data-strip-reset]")?.addEventListener("click", () => go({}));
+      view.querySelectorAll("[data-strip-status]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = btn.dataset.stripStatus;
+          setFilter("status", query.status === val ? "" : val);
+        });
+      });
+      view.querySelectorAll("[data-strip-priority]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = btn.dataset.stripPriority;
+          setFilter("priority", query.priority === val ? "" : val);
+        });
+      });
 
       view.querySelector("#filter-q")?.addEventListener(
         "input",

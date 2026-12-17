@@ -830,4 +830,6 @@ export default {
   dash_risk_cta: "Controlla coda",
   login_statusline: "Console operativa · SLA attivo 24/7",
   td_sla_live_label: "Rimanente",
+  tk_col_opened: "Data",
+  tk_total_label: "Totale",
 };

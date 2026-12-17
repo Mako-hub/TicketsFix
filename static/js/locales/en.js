@@ -830,4 +830,6 @@ export default {
   dash_risk_cta: "Review queue",
   login_statusline: "Console online · SLA active 24/7",
   td_sla_live_label: "Remaining",
+  tk_col_opened: "Opened",
+  tk_total_label: "Total",
 };

@@ -830,4 +830,6 @@ export default {
   dash_risk_cta: "Warteschlange prüfen",
   login_statusline: "Konsole online · SLA aktiv 24/7",
   td_sla_live_label: "Verbleibend",
+  tk_col_opened: "Datum",
+  tk_total_label: "Gesamt",
 };

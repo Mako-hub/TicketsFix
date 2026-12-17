@@ -830,4 +830,6 @@ export default {
   dash_risk_cta: "Voir la file",
   login_statusline: "Console opérationnelle · SLA actif 24/7",
   td_sla_live_label: "Restant",
+  tk_col_opened: "Date",
+  tk_total_label: "Total",
 };

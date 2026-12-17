@@ -167,6 +167,7 @@ async function renderRoute() {
   }
 
   setActiveNav(route.name);
+  view.classList.toggle("view-wide", route.name === "tickets");
   const workspaceName = state.company?.name || state.config?.site_name || "TicketsFix";
   document.title = `${pageTitle(route.name)} · ${workspaceName}`;
   document.getElementById("sidebar")?.classList.remove("open");
