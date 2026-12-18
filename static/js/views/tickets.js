@@ -147,7 +147,7 @@ export async function renderTickets(route) {
     </div>
 
     ${summary ? ui.html`
-      <section class="tracker-strip" aria-label="${t("dash_kpis_aria")}">
+      <section class="tracker-strip tracker-strip-tickets" aria-label="${t("dash_kpis_aria")}">
         <button type="button" class="tracker-cell tracker-total ${!query.status && !query.priority && !query.view && !query.sla ? "active" : ""}" data-strip-reset>
           <span class="tracker-num">${totalAll}</span>
           <span class="tracker-lbl">${t("tk_total_label")}</span>

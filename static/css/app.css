@@ -3120,6 +3120,23 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
 .tracker-strip.tracker-strip-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.tracker-strip-tickets {
+  grid-template-columns: 84px minmax(170px, 1fr) minmax(0, 2.3fr);
+  gap: 6px;
+  padding: 0 14px 6px;
+}
+.tracker-strip-tickets .tracker-statuses { gap: 6px; }
+.tracker-strip-tickets .tracker-num { font-size: 18px; padding: 4px 6px 2px; }
+.tracker-strip-tickets .tracker-lbl {
+  font-size: 8.5px;
+  padding: 2px 4px;
+  letter-spacing: 0.07em;
+}
+.tracker-strip-tickets .tracker-chart { gap: 4px; padding: 3px 8px 2px; }
+.tracker-strip-tickets .tracker-bar-col { gap: 1px; padding: 1px 2px 0; }
+.tracker-strip-tickets .tracker-bar-val { font-size: 9px; }
+.tracker-strip-tickets .tracker-bar-track { height: 16px; }
+.tracker-strip-tickets .tracker-bar-lbl { font-size: 8px; letter-spacing: 0.02em; }
 .tracker-strip-4 .tracker-cell { cursor: pointer; }
 .tracker-strip-4 .tracker-num { font-size: 22px; padding: 7px 6px 5px; }
 .tracker-strip-4 .tracker-cell.st-open .tracker-num { color: var(--primary-ink); }
@@ -3559,6 +3576,24 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
   .tracker-total .tracker-lbl { flex: 1; text-align: left; border-top: 0; border-left: 1px solid var(--border); padding: 8px 10px; }
   .tracker-statuses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .tracker-num { font-size: 19px; padding: 6px 4px 4px; }
+  .tracker-strip.tracker-strip-tickets {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0 12px 6px;
+  }
+  .tracker-strip-tickets .tracker-chart { display: none; }
+  .tracker-strip-tickets .tracker-statuses { display: contents; }
+  .tracker-strip-tickets .tracker-total { flex-direction: column; align-items: stretch; }
+  .tracker-strip-tickets .tracker-total .tracker-num { font-size: 16px; padding: 5px 2px 2px; flex: initial; }
+  .tracker-strip-tickets .tracker-total .tracker-lbl {
+    flex: initial;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+    padding: 2px 1px;
+  }
+  .tracker-strip-tickets .tracker-num { font-size: 16px; padding: 5px 2px 2px; }
+  .tracker-strip-tickets .tracker-lbl { font-size: 7.5px; padding: 2px 1px; letter-spacing: 0.04em; }
   .sheet-toolbar .search-field { flex-basis: 100%; }
   .sheet-toolbar .select { flex: 1 1 44%; }
   .sheet-table .sc-check,
