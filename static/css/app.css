@@ -3681,7 +3681,7 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
 .sheet-equipment .sc-brand { width: auto; }
 .sheet-equipment .sc-status { width: 108px; }
 .sheet-equipment .sc-tickets { width: 66px; text-align: right; }
-.sheet-equipment .sc-actions { width: 102px; text-align: right; }
+.sheet-equipment .sc-actions { width: 118px; text-align: right; }
 .tracker-strip-4 .tracker-cell.st-danger .tracker-num { color: var(--danger); }
 .sheet-toolbar .equip-scanner-hint { font-size: 10px; padding: 3px 9px; }
 
@@ -3764,7 +3764,7 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
   .sheet-equipment .sc-tickets { display: none; }
   .sheet-equipment .sc-name { width: auto; }
   .sheet-equipment .sc-status { width: 92px; }
-  .sheet-equipment .sc-actions { width: 94px; }
+  .sheet-equipment .sc-actions { width: 104px; }
   .sheet-toolbar .equip-scanner-hint,
   .sheet-toolbar #equip-count-tb { display: none; }
   .sheet-toolbar #equip-client-filter,
@@ -3898,7 +3898,7 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
 .sheet-table .s-act-btn .icon { width: 14px; height: 14px; }
 .sheet-table .s-actions { gap: 2px; }
 .sheet-clients .sc-actions,
-.sheet-equipment .sc-actions { width: 104px; }
+.sheet-equipment .sc-actions { width: 118px; }
 .sheet-users .sc-actions { width: 76px; }
 .switch { width: 44px; height: 24px; }
 .switch::after { width: 20px; height: 20px; }
@@ -3943,7 +3943,7 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
   .tracker-strip-tickets .tracker-lbl { font-size: 8px; }
   .sheet-clients .sc-actions { width: 100px; }
   .sheet-users .sc-actions { width: 78px; }
-  .sheet-equipment .sc-actions { width: 100px; }
+  .sheet-equipment .sc-actions { width: 112px; }
   .sheet-table .s-act-btn { width: 30px; height: 28px; }
   .kpi-label { font-size: 9.5px; }
   .equip-sheet-head .sheet-actions .btn { padding: 0 6px; }
