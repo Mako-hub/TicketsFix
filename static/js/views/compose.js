@@ -60,81 +60,88 @@ export async function openTicketComposer(onCreated, options = {}) {
       .join("");
 
   const body = ui.html`
-    <form id="ticket-form" class="settings-form" style="max-width:none">
+    <form id="ticket-form" class="compose-form">
       <div class="field">
         <label for="tk-subject">${t("field_subject")}</label>
         <input class="input" id="tk-subject" name="subject" maxlength="200" placeholder="${t("comp_subject_placeholder")}" required>
       </div>
-      <div class="field">
-        <label for="tk-description">${t("field_description")}</label>
-        <textarea class="textarea" id="tk-description" name="description" maxlength="20000" placeholder="${t("comp_desc_placeholder")}" required></textarea>
-        <span class="hint">${t("comp_desc_hint")}</span>
-      </div>
 
-      ${staff ? ui.html`
-        <div class="field">
-          <label for="tk-client">${t("comp_client")}</label>
-          <div class="compose-inline">
-            <select class="select" id="tk-client" name="client_id">
-              <option value="">${t("comp_client_none")}</option>
-              ${ui.raw(clientOptions())}
-              <option value="${NEW_CLIENT}">${t("comp_new_client")}</option>
-            </select>
-            <button type="button" class="btn" id="tk-new-client" title="${t("comp_new_client")}" aria-label="${t("comp_new_client")}">${ui.icon("plus")}</button>
+      <div class="compose-grid">
+        <div class="compose-col">
+          <div class="field compose-desc-field">
+            <label for="tk-description">${t("field_description")}</label>
+            <textarea class="textarea compose-desc" id="tk-description" name="description" maxlength="20000" placeholder="${t("comp_desc_placeholder")}" required></textarea>
+            <span class="hint">${t("comp_desc_hint")}</span>
           </div>
-          <span class="hint">${t("comp_client_hint")}</span>
-        </div>` : ""}
-
-      <div class="field">
-        <label for="tk-equipment">${t("comp_equipment")}</label>
-        <div class="compose-inline">
-          <select class="select" id="tk-equipment" name="equipment_id"${!initialClient ? " disabled" : ""}>
-            <option value="">${t("comp_equipment_none")}</option>
-            ${ui.raw(equipmentOptions())}
-            <option value="${NEW_EQUIPMENT}">${t("comp_new_equipment")}</option>
-          </select>
-          <button type="button" class="btn" id="tk-new-equipment" title="${t("comp_new_equipment")}" aria-label="${t("comp_new_equipment")}"${!initialClient ? " disabled" : ""}>${ui.icon("plus")}</button>
         </div>
-        <span class="hint" id="tk-equipment-hint">${initialClient ? t("comp_equipment_hint") : t("comp_client_required")}</span>
-      </div>
 
-      <div class="field-row">
-        <div class="field">
-          <label for="tk-category">${t("tk_category_fallback")}</label>
-          <select class="select" id="tk-category" name="category_id">
-            <option value="">${t("comp_no_category")}</option>
-            ${categories.map((c) => ui.html`<option value="${c.id}">${c.name}</option>`)}
-          </select>
-        </div>
-        <div class="field">
-          <label for="tk-priority">${t("tk_col_priority")}</label>
-          <select class="select" id="tk-priority" name="priority">
-            ${ui.options(ui.priorityMap(), "normal")}
-          </select>
-        </div>
-      </div>
+        <div class="compose-col">
+          ${staff ? ui.html`
+            <div class="field">
+              <label for="tk-client">${t("comp_client")}</label>
+              <div class="compose-inline">
+                <select class="select" id="tk-client" name="client_id">
+                  <option value="">${t("comp_client_none")}</option>
+                  ${ui.raw(clientOptions())}
+                  <option value="${NEW_CLIENT}">${t("comp_new_client")}</option>
+                </select>
+                <button type="button" class="btn" id="tk-new-client" title="${t("comp_new_client")}" aria-label="${t("comp_new_client")}">${ui.icon("plus")}</button>
+              </div>
+              <span class="hint">${t("comp_client_hint")}</span>
+            </div>` : ""}
 
-      ${staff ? ui.html`
-        <div class="field-row">
           <div class="field">
-            <label for="tk-assignee">${t("tk_assignee_fallback")}</label>
-            <select class="select" id="tk-assignee" name="assignee_id">
-              <option value="">${t("comp_unassigned")}</option>
-              ${agents.map((a) => ui.html`<option value="${a.id}">${a.name}</option>`)}
-            </select>
+            <label for="tk-equipment">${t("comp_equipment")}</label>
+            <div class="compose-inline">
+              <select class="select" id="tk-equipment" name="equipment_id"${!initialClient ? " disabled" : ""}>
+                <option value="">${t("comp_equipment_none")}</option>
+                ${ui.raw(equipmentOptions())}
+                <option value="${NEW_EQUIPMENT}">${t("comp_new_equipment")}</option>
+              </select>
+              <button type="button" class="btn" id="tk-new-equipment" title="${t("comp_new_equipment")}" aria-label="${t("comp_new_equipment")}"${!initialClient ? " disabled" : ""}>${ui.icon("plus")}</button>
+            </div>
+            <span class="hint" id="tk-equipment-hint">${initialClient ? t("comp_equipment_hint") : t("comp_client_required")}</span>
           </div>
-          <div class="field">
-            <label for="tk-source">${t("comp_source")}</label>
-            <select class="select" id="tk-source" name="source">
-              ${ui.options(ui.sourceMap(), "web")}
-            </select>
-          </div>
-        </div>` : ""}
 
-      <div class="field">
-        <label for="tk-tags">${t("comp_tags")}</label>
-        <input class="input" id="tk-tags" name="tags" placeholder="${t("comp_tags_placeholder")}">
-        <span class="hint">${t("comp_tags_hint")}</span>
+          <div class="compose-pair">
+            <div class="field">
+              <label for="tk-category">${t("tk_category_fallback")}</label>
+              <select class="select" id="tk-category" name="category_id">
+                <option value="">${t("comp_no_category")}</option>
+                ${categories.map((c) => ui.html`<option value="${c.id}">${c.name}</option>`)}
+              </select>
+            </div>
+            <div class="field">
+              <label for="tk-priority">${t("tk_col_priority")}</label>
+              <select class="select" id="tk-priority" name="priority">
+                ${ui.options(ui.priorityMap(), "normal")}
+              </select>
+            </div>
+          </div>
+
+          ${staff ? ui.html`
+            <div class="compose-pair">
+              <div class="field">
+                <label for="tk-assignee">${t("tk_assignee_fallback")}</label>
+                <select class="select" id="tk-assignee" name="assignee_id">
+                  <option value="">${t("comp_unassigned")}</option>
+                  ${agents.map((a) => ui.html`<option value="${a.id}">${a.name}</option>`)}
+                </select>
+              </div>
+              <div class="field">
+                <label for="tk-source">${t("comp_source")}</label>
+                <select class="select" id="tk-source" name="source">
+                  ${ui.options(ui.sourceMap(), "web")}
+                </select>
+              </div>
+            </div>` : ""}
+
+          <div class="field">
+            <label for="tk-tags">${t("comp_tags")}</label>
+            <input class="input" id="tk-tags" name="tags" placeholder="${t("comp_tags_placeholder")}">
+            <span class="hint">${t("comp_tags_hint")}</span>
+          </div>
+        </div>
       </div>
       <div class="auth-error" id="tk-error" role="alert">${ui.icon("alert")}<span></span></div>
     </form>
@@ -143,7 +150,7 @@ export async function openTicketComposer(onCreated, options = {}) {
   const modal = ui.openModal({
     title: t("comp_title"),
     subtitle: staff ? t("comp_sub_staff") : t("comp_sub_client"),
-    size: "modal-lg",
+    size: "modal-compose",
     body,
     footer: ui.html`
       <button class="btn" data-cancel>${t("common_cancel")}</button>

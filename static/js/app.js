@@ -61,6 +61,7 @@ function applyTheme(theme) {
     toggle.setAttribute("aria-label", label);
     toggle.setAttribute("title", label);
   }
+  document.dispatchEvent(new CustomEvent("tf:theme", { detail: next }));
   return next;
 }
 
@@ -734,6 +735,10 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key === "Escape" && document.activeElement === input) {
     input.blur();
   }
+});
+
+document.addEventListener("tf:set-theme", (event) => {
+  if (["dark", "green", "light"].includes(event.detail)) applyTheme(event.detail);
 });
 
 window.addEventListener("tf:meta", updateBadges);

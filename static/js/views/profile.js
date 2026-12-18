@@ -20,6 +20,15 @@ export async function renderProfile() {
     },
   ];
 
+  const currentTheme = ["light", "green"].includes(document.documentElement.dataset.theme)
+    ? document.documentElement.dataset.theme
+    : "dark";
+  const themeChoices = [
+    { id: "dark", icon: "sun", key: "theme_amber" },
+    { id: "green", icon: "zap", key: "theme_green" },
+    { id: "light", icon: "moon", key: "theme_paper" },
+  ];
+
   const html = ui.html`
     <div class="page-head">
       <div>
@@ -122,15 +131,22 @@ export async function renderProfile() {
       <div style="display:flex;flex-direction:column;gap:16px">
         <section class="card">
           <header class="card-head"><h2 class="card-title">${t("prof_prefs_title")}</h2></header>
-          <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
-            <div class="switch-row" style="border-top:0;padding-top:0">
-              <div class="text">
-                <strong>${t("prof_dark_title")}</strong>
-                <small>${t("prof_dark_sub")}</small>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:14px">
+            <div class="field theme-picker-field">
+              <label>${t("prof_theme_title")}</label>
+              <div class="theme-picker" role="radiogroup" aria-label="${t("prof_theme_title")}">
+                ${themeChoices.map(
+                  (choice) => ui.html`
+                    <button type="button" class="theme-option ${choice.id === currentTheme ? "active" : ""}" data-theme-choice="${choice.id}" role="radio" aria-checked="${choice.id === currentTheme ? "true" : "false"}">
+                      <span class="theme-swatch theme-swatch-${choice.id}">${ui.icon(choice.icon)}</span>
+                      <span class="theme-option-label">${t(choice.key)}</span>
+                    </button>
+                  `
+                )}
               </div>
-              <button class="switch" id="theme-switch" role="switch" aria-checked="${document.documentElement.dataset.theme !== "light"}"></button>
+              <span class="hint">${t("prof_dark_sub")}</span>
             </div>
-            <div class="field" style="margin-top:4px">
+            <div class="field" style="margin-top:0">
               <label for="profile-lang">${t("prof_lang_title")}</label>
               <select class="select" id="profile-lang">
                 ${ui.raw(langOptionsHtml(getLang(), true))}
@@ -227,11 +243,26 @@ export async function renderProfile() {
         }
       });
 
-      view.querySelector("#theme-switch")?.addEventListener("click", () => {
-        document.getElementById("theme-toggle")?.click();
-        const dark = document.documentElement.dataset.theme !== "light";
-        view.querySelector("#theme-switch").setAttribute("aria-checked", String(dark));
+      const syncThemePicker = (theme) => {
+        view.querySelectorAll("[data-theme-choice]").forEach((button) => {
+          const selected = button.dataset.themeChoice === theme;
+          button.classList.toggle("active", selected);
+          button.setAttribute("aria-checked", String(selected));
+        });
+      };
+      view.querySelectorAll("[data-theme-choice]").forEach((button) => {
+        button.addEventListener("click", () => {
+          document.dispatchEvent(new CustomEvent("tf:set-theme", { detail: button.dataset.themeChoice }));
+        });
       });
+      const onThemeChange = (event) => {
+        if (!view.isConnected) {
+          document.removeEventListener("tf:theme", onThemeChange);
+          return;
+        }
+        syncThemePicker(event.detail);
+      };
+      document.addEventListener("tf:theme", onThemeChange);
 
       view.querySelector("#refresh-notifs")?.addEventListener("click", async () => {
         try {

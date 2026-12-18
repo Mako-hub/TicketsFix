@@ -143,21 +143,21 @@ export async function renderSettings(route) {
                   <strong>${t("set_auto_title")}</strong>
                   <small>${t("set_auto_sub")}</small>
                 </div>
-                <button type="button" class="switch" id="set-auto" role="switch" aria-checked="${settings.auto_assign}"></button>
+                <button type="button" class="switch" id="set-auto" role="switch" aria-checked="${settings.auto_assign ? "true" : "false"}"></button>
               </div>
               <div class="switch-row">
                 <div class="text">
                   <strong>${t("set_email_notif_title")}</strong>
                   <small>${t("set_email_notif_sub")}</small>
                 </div>
-                <button type="button" class="switch" id="set-email-notif" role="switch" aria-checked="${settings.email_notifications !== false}"></button>
+                <button type="button" class="switch" id="set-email-notif" role="switch" aria-checked="${settings.email_notifications !== false ? "true" : "false"}"></button>
               </div>
               <div class="switch-row">
                 <div class="text">
                   <strong>${t("set_client_signup_title")}</strong>
                   <small>${t("set_client_signup_sub")}</small>
                 </div>
-                <button type="button" class="switch" id="set-client-signup" role="switch" aria-checked="${settings.allow_client_signup !== false}"></button>
+                <button type="button" class="switch" id="set-client-signup" role="switch" aria-checked="${settings.allow_client_signup !== false ? "true" : "false"}"></button>
               </div>
               ${settings.company_slug ? ui.html`
                 <div class="field">
@@ -247,7 +247,7 @@ export async function renderSettings(route) {
                         </div>
                       </td>
                       <td>
-                        <button class="switch" data-active role="switch" aria-checked="${policy.is_active}" aria-label="${t("common_active_f")}"></button>
+                        <button class="switch" data-active role="switch" aria-checked="${policy.is_active ? "true" : "false"}" aria-label="${t("common_active_f")}"></button>
                       </td>
                     </tr>
                   `
@@ -318,6 +318,18 @@ export async function renderSettings(route) {
   return {
     html,
     mount(view) {
+      const settingsNav = view.querySelector(".settings-nav");
+      const syncNavFade = () => {
+        if (!settingsNav) return;
+        settingsNav.classList.toggle(
+          "scrolled-end",
+          settingsNav.scrollLeft + settingsNav.clientWidth >= settingsNav.scrollWidth - 2
+        );
+      };
+      settingsNav?.addEventListener("scroll", syncNavFade, { passive: true });
+      syncNavFade();
+      view.querySelector(".settings-nav button.active")?.scrollIntoView({ inline: "center", block: "nearest" });
+
       view.querySelectorAll("[data-tab]").forEach((button) => {
         button.addEventListener("click", () => {
           view.querySelectorAll("[data-tab]").forEach((node) => {
@@ -331,6 +343,8 @@ export async function renderSettings(route) {
           const query = new URLSearchParams(window.location.hash.split("?")[1] || "");
           query.set("tab", button.dataset.tab);
           history.replaceState(null, "", `#/settings?${query}`);
+          button.scrollIntoView({ inline: "center", block: "nearest" });
+          syncNavFade();
         });
       });
 

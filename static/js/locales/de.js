@@ -509,6 +509,7 @@ export default {
   prof_pass_short: "Das neue Passwort braucht mindestens 8 Zeichen.",
   prof_pass_updated: "Passwort aktualisiert",
   prof_prefs_title: "Einstellungen",
+  prof_theme_title: "Oberflächen-Design",
   prof_dark_title: "Dunkles Design",
   prof_dark_sub: "Wird in diesem Browser gespeichert.",
   prof_lang_title: "Sprache der Oberfläche",

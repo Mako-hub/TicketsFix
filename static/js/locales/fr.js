@@ -509,6 +509,7 @@ export default {
   prof_pass_short: "Le nouveau mot de passe nécessite au moins 8 caractères.",
   prof_pass_updated: "Mot de passe mis à jour",
   prof_prefs_title: "Préférences",
+  prof_theme_title: "Thème de l'interface",
   prof_dark_title: "Mode sombre",
   prof_dark_sub: "Enregistré dans ce navigateur.",
   prof_lang_title: "Langue de l'interface",
