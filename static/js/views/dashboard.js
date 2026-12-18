@@ -82,11 +82,13 @@ export async function renderDashboard() {
       <article class="kpi" style="--kpi-color:${staff ? "var(--primary)" : "var(--info)"}">
         <div class="kpi-top">
           <span class="kpi-icon">${ui.icon("inbox")}</span>
-          ${data.kpis.created_7d ? ui.html`<span class="badge st-open no-dot">${t("dash_this_week", { n: data.kpis.created_7d })}</span>` : ""}
         </div>
         <p class="kpi-value">${k.open}</p>
         <p class="kpi-label">${staff ? t("dash_kpi_open_team") : t("dash_kpi_open_personal")}</p>
-        <div class="kpi-foot">${ui.icon("activity", "icon-sm")}${t("dash_kpi_resolved_7d", { n: k.resolved_7d })}</div>
+        <div class="kpi-foot">
+          ${ui.icon("activity", "icon-sm")}${t("dash_kpi_resolved_7d", { n: k.resolved_7d })}
+          ${data.kpis.created_7d ? ui.html`<span class="badge st-open no-dot kpi-week">${t("dash_this_week", { n: data.kpis.created_7d })}</span>` : ""}
+        </div>
       </article>
 
       ${staff ? ui.html`
