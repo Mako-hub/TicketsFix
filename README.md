@@ -17,7 +17,7 @@ FastAPI + SQLite (WAL) + vanilla ES-module SPA with zero frontend dependencies, 
 
 | Tickets | Sign in |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets-v4.png) | ![Login](docs/screenshots/login-v2.png) |
+| ![Tickets](docs/screenshots/tickets-v5.png) | ![Login](docs/screenshots/login-v2.png) |
 
 | Settings (Light mode) | Clients & Hardware |
 | --- | --- |
