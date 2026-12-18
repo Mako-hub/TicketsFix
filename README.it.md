@@ -13,7 +13,7 @@ FastAPI + SQLite (WAL) + SPA vanilla ES-modules senza dipendenze frontend, senza
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-v5.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
+| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
 
 | Ticket | Accesso |
 | --- | --- |
