@@ -80,27 +80,26 @@ function clientCell(item) {
 }
 
 function equipRow(item) {
+  const st = statusMeta()[item.status] || { label: item.status, cls: "st-closed" };
+  const tickets = item.tickets_count || 0;
   return ui.html`
-    <tr data-equip="${item.id}" data-status="${item.status}">
-      <td>
-        <div style="min-width:0">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <button class="equip-name-btn" data-view-equip="${item.id}">${item.name}</button>
-            ${tagChip(item.asset_tag)}
-          </div>
-          ${item.serial_number ? ui.html`<div class="muted-text" style="font-size:12px">${item.serial_number}</div>` : ""}
-        </div>
+    <tr class="clickable" data-equip="${item.id}" data-status="${item.status}" tabindex="0">
+      <td class="sc-name" title="${item.name}${item.serial_number ? ` · ${item.serial_number}` : ""}">
+        <span class="s-name">${item.name}</span>
+        ${item.asset_tag ? ui.html` <span class="s-mono">${item.asset_tag}</span>` : ""}
       </td>
-      <td>${clientCell(item)}</td>
-      <td><span class="muted-text">${kindLabel(item.kind)}</span></td>
-      <td><span class="muted-text">${brandModel(item)}</span></td>
-      <td>${statusBadge(item.status)}</td>
-      <td><span class="badge ${ui.raw((item.tickets_count || 0) > 0 ? "st-waiting" : "st-closed")} no-dot">${item.tickets_count || 0}</span></td>
-      <td class="nowrap" style="text-align:right">
-        <button class="icon-btn" data-label-equip="${item.id}" title="${t("equip_label_btn")}" aria-label="${t("equip_label_btn")} ${item.name}">${ui.icon("qr")}</button>
-        <button class="icon-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
-        ${isAdmin() ? ui.html`
-          <button class="icon-btn" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}" style="color:var(--danger)">${ui.icon("trash")}</button>` : ""}
+      <td class="sc-client" title="${item.client_name || ""}">${item.client_name || ui.html`<span class="muted-text">${t("cli_unassigned")}</span>`}</td>
+      <td class="sc-kind s-mono">${kindLabel(item.kind)}</td>
+      <td class="sc-brand" title="${brandModel(item)}">${brandModel(item)}</td>
+      <td class="sc-status"><span class="s-tag ${ui.raw(st.cls)}">${st.label}</span></td>
+      <td class="sc-tickets"><span class="s-num ${tickets ? "is-accent" : "is-zero"}">${tickets}</span></td>
+      <td class="sc-actions">
+        <span class="s-actions">
+          <button type="button" class="s-act-btn" data-label-equip="${item.id}" title="${t("equip_label_btn")}" aria-label="${t("equip_label_btn")} ${item.name}">${ui.icon("qr")}</button>
+          <button type="button" class="s-act-btn" data-edit-equip="${item.id}" title="${t("common_edit")}" aria-label="${t("common_edit")} ${item.name}">${ui.icon("edit")}</button>
+          ${isAdmin() ? ui.html`
+            <button type="button" class="s-act-btn danger" data-delete-equip="${item.id}" title="${t("common_delete")}" aria-label="${t("common_delete")} ${item.name}">${ui.icon("trash")}</button>` : ""}
+        </span>
       </td>
     </tr>
   `;
@@ -473,62 +472,59 @@ export async function renderEquipment(route) {
   if (clientFilter) params.set("client_id", clientFilter);
   if (search) params.set("q", search);
 
-  const [data, clientsData] = await Promise.all([
+  const [data, clientsData, summaryData] = await Promise.all([
     api(`/equipment${params.toString() ? `?${params.toString()}` : ""}`),
     api("/clients").catch(() => ({ items: [] })),
+    statusFilter || clientFilter || search ? api("/equipment").catch(() => null) : Promise.resolve(null),
   ]);
 
   const items = data.items || [];
+  const allItems = summaryData?.items || items;
   const clients = clientsData.items || [];
   const counts = {
-    active: items.filter((i) => i.status === "active").length,
-    in_repair: items.filter((i) => i.status === "in_repair").length,
-    lost: items.filter((i) => i.status === "lost").length,
-    retired: items.filter((i) => i.status === "retired").length,
+    active: allItems.filter((i) => i.status === "active").length,
+    in_repair: allItems.filter((i) => i.status === "in_repair").length,
+    lost: allItems.filter((i) => i.status === "lost").length,
+    retired: allItems.filter((i) => i.status === "retired").length,
   };
 
   const refresh = () => refreshView();
   const findItem = (id) => items.find((i) => String(i.id) === String(id));
 
+  const statusCells = [
+    ["active", counts.active, "st-resolved"],
+    ["in_repair", counts.in_repair, "st-waiting"],
+    ["lost", counts.lost, "st-danger"],
+    ["retired", counts.retired, "st-muted"],
+  ];
+
   const html = ui.html`
-    <div class="page-head">
-      <div>
-        <p class="page-eyebrow">${t("nav_workspace")}</p>
-        <h1 class="page-title">${t("equip_title")}</h1>
-        <p class="page-sub">${t("equip_sub")}</p>
+    <div class="sheet-head equip-sheet-head">
+      <div class="sheet-title-wrap">
+        <h1 class="sheet-title">${t("equip_title")}</h1>
+        <span class="sheet-count" id="equip-count">${t("equip_count", { n: items.length })}</span>
       </div>
-      <div class="page-actions">
-        ${cameraSupported() ? ui.html`<button class="btn" id="scan-equip">${ui.icon("camera")} ${t("equip_scan_btn")}</button>` : ""}
-        ${items.length ? ui.html`<button class="btn" id="print-all-labels">${ui.icon("print")} ${t("equip_labels_all")}</button>` : ""}
-        <button class="btn btn-primary" id="new-equip">${ui.icon("plus")} ${t("equip_new_btn")}</button>
+      <div class="sheet-actions">
+        ${cameraSupported() ? ui.html`<button class="btn btn-sm" id="scan-equip">${ui.icon("camera")} ${t("equip_scan_btn")}</button>` : ""}
+        ${items.length ? ui.html`<button class="btn btn-sm" id="print-all-labels">${ui.icon("print")} ${t("equip_labels_all")}</button>` : ""}
+        <button class="btn btn-primary btn-sm" id="new-equip">${ui.icon("plus")} ${t("equip_new_btn")}</button>
       </div>
     </div>
 
-    <div class="kpi-grid">
-      <article class="kpi" style="--kpi-color:var(--success)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("device")}</span></div>
-        <p class="kpi-value">${counts.active}</p>
-        <p class="kpi-label">${t("equip_status_active")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--warning)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("clock")}</span></div>
-        <p class="kpi-value">${counts.in_repair}</p>
-        <p class="kpi-label">${t("equip_status_in_repair")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--danger)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("alert")}</span></div>
-        <p class="kpi-value">${counts.lost}</p>
-        <p class="kpi-label">${t("equip_status_lost")}</p>
-      </article>
-      <article class="kpi" style="--kpi-color:var(--muted-2)">
-        <div class="kpi-top"><span class="kpi-icon">${ui.icon("layers")}</span></div>
-        <p class="kpi-value">${counts.retired}</p>
-        <p class="kpi-label">${t("equip_status_retired")}</p>
-      </article>
-    </div>
+    <section class="tracker-strip tracker-strip-4" aria-label="${t("dash_kpis_aria")}">
+      ${statusCells.map(([key, count, cls]) => {
+        const meta = statusMeta()[key] || { label: key };
+        return ui.html`
+          <button type="button" class="tracker-cell ${ui.raw(cls)} ${statusFilter === key ? "active" : ""}" data-equip-status="${key}">
+            <span class="tracker-num">${count}</span>
+            <span class="tracker-lbl">${meta.label}</span>
+          </button>
+        `;
+      })}
+    </section>
 
-    <section class="card table-card">
-      <div class="toolbar">
+    <section class="card sheet-card">
+      <div class="sheet-toolbar">
         <div class="search-field">
           ${ui.icon("search")}
           <input class="input" id="equip-search" type="search" value="${search}" placeholder="${t("equip_search_ph")}" aria-label="${t("equip_filter_search")}">
@@ -542,23 +538,25 @@ export async function renderEquipment(route) {
         <select class="select" id="equip-status-filter" aria-label="${t("equip_filter_status")}">
           ${ui.options(statusMeta(), statusFilter, { includeEmpty: t("equip_all_statuses") })}
         </select>
-        <div class="toolbar-spacer"></div>
+        <button class="icon-btn sheet-reset" id="clear-equip" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${statusFilter || clientFilter || search ? "" : " disabled"}>
+          ${ui.icon("refresh")}
+        </button>
         <span class="equip-scanner-hint" title="${t("equip_scan_mode")}">${ui.icon("qr")} ${t("equip_scan_mode")}</span>
-        <span class="muted-text" id="equip-count">${items.length}</span>
+        <span class="sheet-tb-count" id="equip-count-tb">${t("equip_count", { n: items.length })}</span>
       </div>
-      <div style="overflow-x:auto">
+      <div class="sheet-wrap">
         ${items.length
           ? ui.html`
-            <table class="table">
+            <table class="sheet-table sheet-equipment">
               <thead>
                 <tr>
-                  <th>${t("equip_col_name")}</th>
-                  <th>${t("equip_col_client")}</th>
-                  <th>${t("equip_col_kind")}</th>
-                  <th>${t("equip_col_brand_model")}</th>
-                  <th>${t("equip_col_status")}</th>
-                  <th>${t("equip_col_tickets")}</th>
-                  <th style="text-align:right">${t("common_actions")}</th>
+                  <th class="sc-name">${t("equip_col_name")}</th>
+                  <th class="sc-client">${t("equip_col_client")}</th>
+                  <th class="sc-kind">${t("equip_col_kind")}</th>
+                  <th class="sc-brand">${t("equip_col_brand_model")}</th>
+                  <th class="sc-status">${t("equip_col_status")}</th>
+                  <th class="sc-tickets">${t("equip_col_tickets")}</th>
+                  <th class="sc-actions">${t("common_actions")}</th>
                 </tr>
               </thead>
               <tbody>${items.map((item) => equipRow(item))}</tbody>
@@ -592,6 +590,20 @@ export async function renderEquipment(route) {
       searchInput?.addEventListener("input", ui.debounce(applyFilters, 380));
       statusSelect?.addEventListener("change", applyFilters);
       clientSelect?.addEventListener("change", applyFilters);
+      view.querySelector("#clear-equip")?.addEventListener("click", () => {
+        window.location.hash = "#/equipment";
+      });
+      view.querySelectorAll("[data-equip-status]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = btn.dataset.equipStatus;
+          const next = new URLSearchParams();
+          if (searchInput?.value.trim()) next.set("q", searchInput.value.trim());
+          if (clientSelect?.value) next.set("client", clientSelect.value);
+          if (val && val !== statusFilter) next.set("status", val);
+          const qs = next.toString();
+          window.location.hash = `#/equipment${qs ? `?${qs}` : ""}`;
+        });
+      });
 
       const openNew = () => openEquipmentModal({ clients, onSaved: refresh });
       view.querySelector("#new-equip")?.addEventListener("click", openNew);
@@ -643,10 +655,19 @@ export async function renderEquipment(route) {
         if (code) handleCode(code);
       });
 
-      view.querySelectorAll("[data-view-equip]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const item = findItem(btn.dataset.viewEquip);
+      view.querySelectorAll("tr[data-equip]").forEach((row) => {
+        row.addEventListener("click", (event) => {
+          if (event.target.closest("button, a, input")) return;
+          const item = findItem(row.dataset.equip);
           if (item) openEquipDetail(item, { onChanged: refresh });
+        });
+        row.addEventListener("keydown", (event) => {
+          if (event.target.closest("button, a, input")) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            const item = findItem(row.dataset.equip);
+            if (item) openEquipDetail(item, { onChanged: refresh });
+          }
         });
       });
 

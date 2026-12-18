@@ -98,11 +98,58 @@ export async function renderTicket(route) {
   ]);
   const clients = clientsData.items || [];
   const clientEquipments = equipData.items || [];
+  const priorities = ui.priorityMap();
   const slaStateLabels = ui.slaStateMap();
   const slaParts = {
     response: { label: t("td_sla_response"), icon: "message" },
     resolution: { label: t("td_sla_resolution"), icon: "check-circle" },
   };
+
+  const slaCard = (extraClass = "") => ui.html`
+    <section class="card sla-card ${ui.raw(extraClass)}">
+      <div class="props-head"><span>${t("td_sla_title")}</span>${ui.slaBadge(ticket)}</div>
+      <div class="card-body">
+        ${["response", "resolution"].map((part) => {
+          const detail = ticket.sla?.[part];
+          if (!detail) return "";
+          const created = new Date(ticket.created_at).getTime();
+          const due = detail.due_at ? new Date(detail.due_at).getTime() : null;
+          const met = detail.met_at ? new Date(detail.met_at).getTime() : null;
+          const targetSeconds = due ? Math.max(0, (due - created) / 1000) : null;
+          const elapsedSeconds = met ? Math.max(0, (met - created) / 1000) : null;
+          const progress = due
+            ? Math.max(0, Math.min(100, ((Date.now() - created) / (due - created)) * 100))
+            : 0;
+          const pct = Math.round(progress);
+          return ui.html`
+            <div class="sla-line">
+              <div class="sla-line-top">
+                <span class="label">${ui.icon(slaParts[part].icon)}${slaParts[part].label}</span>
+                <span class="value ${ui.raw(detail.state)}">${slaStateLabels[detail.state] || detail.state}</span>
+              </div>
+              <div class="sla-progress"><span class="${ui.raw(detail.state)}" style="width:${pct}%"></span></div>
+              ${["on_track", "at_risk"].includes(detail.state) && detail.remaining_seconds != null ? ui.html`
+                <span class="sla-countdown ${ui.raw(detail.state)}" data-sla-remaining="${Math.max(0, Math.round(detail.remaining_seconds))}">
+                  <span class="sla-countdown-label">${t("td_sla_live_label")}</span>
+                  <strong data-sla-clock>${fmtClock(detail.remaining_seconds)}</strong>
+                </span>
+              ` : ""}
+              <span class="sla-note">
+                ${detail.met_at
+                  ? t("td_sla_met_in", { elapsed: ui.fmtDuration(elapsedSeconds), target: ui.fmtDuration(targetSeconds) })
+                  : detail.state === "breached"
+                    ? t("td_sla_breached_ago", { ago: ui.fmtDuration(-(detail.remaining_seconds || 0)), target: ui.fmtDuration(targetSeconds) })
+                    : detail.remaining_seconds != null
+                      ? t("td_sla_remaining_of", { rem: ui.fmtDuration(detail.remaining_seconds), target: ui.fmtDuration(targetSeconds) })
+                      : t("td_sla_target", { target: ui.fmtDuration(targetSeconds) })}
+              </span>
+            </div>
+          `;
+        })}
+        <p class="sla-note">${t("td_sla_footnote")}</p>
+      </div>
+    </section>
+  `;
 
   const html = ui.html`
     <a class="back-link" href="#/tickets">${ui.icon("arrow-left")} ${t("td_back")}</a>
@@ -125,8 +172,38 @@ export async function renderTicket(route) {
       </div>
     </header>
 
+    ${staff ? ui.html`
+      <div class="ticket-quickbar" aria-label="${t("td_properties")}">
+        <label class="tqb-field">
+          <span>${t("tk_col_status")}</span>
+          <select class="select" data-quick-prop="status" aria-label="${t("tk_col_status")}">
+            ${statusOptions.map(
+              (status) => ui.html`<option value="${status}"${ui.raw(status === ticket.status ? " selected" : "")}>${ui.statusLabel(status)}</option>`
+            )}
+          </select>
+        </label>
+        <label class="tqb-field">
+          <span>${t("tk_col_priority")}</span>
+          <select class="select" data-quick-prop="priority" aria-label="${t("tk_col_priority")}">
+            ${ui.options(priorities, ticket.priority)}
+          </select>
+        </label>
+        <label class="tqb-field">
+          <span>${t("tk_assignee_fallback")}</span>
+          <select class="select" data-quick-prop="assignee" aria-label="${t("tk_assignee_fallback")}">
+            <option value="">${t("comp_unassigned")}</option>
+            ${agents.map(
+              (agent) => ui.html`<option value="${agent.id}"${ui.raw(String(agent.id) === String(ticket.assignee?.id || "") ? " selected" : "")}>${agent.name}</option>`
+            )}
+          </select>
+        </label>
+      </div>
+    ` : ""}
+
     <div class="detail-grid">
       <div class="detail-main">
+        ${slaCard("sla-card-mobile")}
+
         <section class="card description-card">
           <header class="card-head">
             <h2 class="card-title">${t("field_description")}</h2>
@@ -370,49 +447,7 @@ export async function renderTicket(route) {
             </div>` : ""}
         </section>
 
-        <section class="card sla-card">
-          <div class="props-head"><span>${t("td_sla_title")}</span>${ui.slaBadge(ticket)}</div>
-          <div class="card-body">
-            ${["response", "resolution"].map((part) => {
-              const detail = ticket.sla?.[part];
-              if (!detail) return "";
-              const created = new Date(ticket.created_at).getTime();
-              const due = detail.due_at ? new Date(detail.due_at).getTime() : null;
-              const met = detail.met_at ? new Date(detail.met_at).getTime() : null;
-              const targetSeconds = due ? Math.max(0, (due - created) / 1000) : null;
-              const elapsedSeconds = met ? Math.max(0, (met - created) / 1000) : null;
-              const progress = due
-                ? Math.max(0, Math.min(100, ((Date.now() - created) / (due - created)) * 100))
-                : 0;
-              const pct = Math.round(progress);
-              return ui.html`
-                <div class="sla-line">
-                  <div class="sla-line-top">
-                    <span class="label">${ui.icon(slaParts[part].icon)}${slaParts[part].label}</span>
-                    <span class="value ${ui.raw(detail.state)}">${slaStateLabels[detail.state] || detail.state}</span>
-                  </div>
-                  <div class="sla-progress"><span class="${ui.raw(detail.state)}" style="width:${pct}%"></span></div>
-                  ${["on_track", "at_risk"].includes(detail.state) && detail.remaining_seconds != null ? ui.html`
-                    <span class="sla-countdown ${ui.raw(detail.state)}" data-sla-remaining="${Math.max(0, Math.round(detail.remaining_seconds))}">
-                      <span class="sla-countdown-label">${t("td_sla_live_label")}</span>
-                      <strong data-sla-clock>${fmtClock(detail.remaining_seconds)}</strong>
-                    </span>
-                  ` : ""}
-                  <span class="sla-note">
-                    ${detail.met_at
-                      ? t("td_sla_met_in", { elapsed: ui.fmtDuration(elapsedSeconds), target: ui.fmtDuration(targetSeconds) })
-                      : detail.state === "breached"
-                        ? t("td_sla_breached_ago", { ago: ui.fmtDuration(-(detail.remaining_seconds || 0)), target: ui.fmtDuration(targetSeconds) })
-                        : detail.remaining_seconds != null
-                          ? t("td_sla_remaining_of", { rem: ui.fmtDuration(detail.remaining_seconds), target: ui.fmtDuration(targetSeconds) })
-                          : t("td_sla_target", { target: ui.fmtDuration(targetSeconds) })}
-                  </span>
-                </div>
-              `;
-            })}
-            <p class="sla-note">${t("td_sla_footnote")}</p>
-          </div>
-        </section>
+        ${slaCard("sla-card-desktop")}
 
         ${staff && ticket.events.length ? ui.html`
           <section class="card">
@@ -476,19 +511,30 @@ export async function renderTicket(route) {
         }
       }
 
-      view.querySelector("#prop-status")?.addEventListener("change", (event) => {
-        const next = event.target.value;
+      const handleStatus = (next) => {
         if (next === ticket.status) return;
         patch({ status: next }, t("td_status_updated", { status: ui.statusLabel(next) }));
-      });
-      view.querySelector("#prop-priority")?.addEventListener("change", (event) => {
-        patch({ priority: event.target.value }, t("td_priority_updated"));
-      });
-      view.querySelector("#prop-assignee")?.addEventListener("change", (event) => {
+      };
+      const handlePriority = (value) => {
+        patch({ priority: value }, t("td_priority_updated"));
+      };
+      const handleAssignee = (value) => {
         patch(
-          { assignee_id: event.target.value ? Number(event.target.value) : null },
-          event.target.value ? t("td_assignee_updated") : t("td_assignee_removed")
+          { assignee_id: value ? Number(value) : null },
+          value ? t("td_assignee_updated") : t("td_assignee_removed")
         );
+      };
+
+      view.querySelector("#prop-status")?.addEventListener("change", (event) => handleStatus(event.target.value));
+      view.querySelector("#prop-priority")?.addEventListener("change", (event) => handlePriority(event.target.value));
+      view.querySelector("#prop-assignee")?.addEventListener("change", (event) => handleAssignee(event.target.value));
+      view.querySelectorAll("[data-quick-prop]").forEach((select) => {
+        select.addEventListener("change", (event) => {
+          const kind = select.dataset.quickProp;
+          if (kind === "status") handleStatus(event.target.value);
+          else if (kind === "priority") handlePriority(event.target.value);
+          else if (kind === "assignee") handleAssignee(event.target.value);
+        });
       });
       view.querySelector("#prop-client")?.addEventListener("change", (event) => {
         patch(

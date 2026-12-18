@@ -643,6 +643,7 @@ export default {
 
   // Equipment / assets
   nav_equipment: "Equipamiento",
+  equip_count: "{n} equipos",
   equip_title: "Equipamiento",
   equip_sub: "Equipos de tus clientes: monitores, impresoras, escáneres y más",
   equip_new_btn: "Nuevo equipo",
@@ -831,5 +832,6 @@ export default {
   login_statusline: "Consola operativa · SLA activo 24/7",
   td_sla_live_label: "Restante",
   tk_col_opened: "Fecha",
+  tk_filters: "Filtros",
   tk_total_label: "Total",
 };

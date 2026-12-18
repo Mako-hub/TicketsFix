@@ -3644,6 +3644,142 @@ a.equip-tag:hover { background: var(--primary-soft); color: var(--primary-ink); 
   .sheet-table .sc-status { width: 88px; }
 }
 
+.sheet-table .s-subj-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-mobile-filter-btn { display: none; }
+.sheet-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.sheet-mobile-filter-btn .filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--primary);
+  color: #070603;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.s-mobile-meta { display: none; }
+
+/* Equipment sheet */
+.sheet-equipment .sc-name { width: 25%; }
+.sheet-equipment .sc-client { width: 18%; }
+.sheet-equipment .sc-kind { width: 96px; }
+.sheet-equipment .sc-brand { width: auto; }
+.sheet-equipment .sc-status { width: 108px; }
+.sheet-equipment .sc-tickets { width: 66px; text-align: right; }
+.sheet-equipment .sc-actions { width: 102px; text-align: right; }
+.tracker-strip-4 .tracker-cell.st-danger .tracker-num { color: var(--danger); }
+.sheet-toolbar .equip-scanner-hint { font-size: 10px; padding: 3px 9px; }
+
+/* Mobile ticket quick actions & SLA placement */
+.ticket-quickbar { display: none; }
+.sla-card-mobile { display: none; }
+
+@media (max-width: 1180px) {
+  .sheet-filter-controls { flex-wrap: wrap; }
+}
+
+@media (max-width: 960px) {
+  .sheet-equipment .sc-brand { display: none; }
+}
+
+@media (max-width: 820px) {
+  .sla-card-mobile { display: block; }
+  .sla-card-desktop { display: none; }
+  .ticket-quickbar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    position: sticky;
+    top: 64px;
+    z-index: 36;
+    margin: 10px -16px 0;
+    padding: 7px 16px;
+    background: color-mix(in srgb, var(--bg) 93%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .tqb-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tqb-field > span {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tqb-field .select {
+    height: 30px;
+    font-size: 10.5px;
+    padding: 0 28px 0 6px;
+    border-radius: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet-mobile-filter-btn {
+    display: inline-flex;
+    flex: none;
+    height: 30px;
+    padding: 0 9px;
+    font-size: 10.5px;
+    gap: 5px;
+  }
+  .sheet-toolbar .search-field { flex: 1 1 calc(100% - 104px); }
+  .sheet-filter-controls { display: none; flex: 1 1 100%; flex-wrap: wrap; }
+  .sheet-filter-controls.is-open { display: flex; }
+  .sheet-filter-controls .select { flex: 1 1 calc(50% - 3px); width: auto; }
+  .sheet-filter-controls .sheet-reset { margin-left: auto; }
+  .sheet-table .s-mobile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    margin-top: 2px;
+  }
+  .sheet-table .s-mobile-meta .s-tag,
+  .sheet-table .s-mobile-meta .s-sla { font-size: 9px; }
+  .sheet-equipment .sc-client,
+  .sheet-equipment .sc-kind,
+  .sheet-equipment .sc-tickets { display: none; }
+  .sheet-equipment .sc-name { width: auto; }
+  .sheet-equipment .sc-status { width: 92px; }
+  .sheet-equipment .sc-actions { width: 94px; }
+  .sheet-toolbar .equip-scanner-hint,
+  .sheet-toolbar #equip-count-tb { display: none; }
+  .sheet-toolbar #equip-client-filter,
+  .sheet-toolbar #equip-status-filter { flex: 1 1 calc(50% - 20px); }
+  .equip-sheet-head .sheet-actions { flex-wrap: nowrap; gap: 4px; width: 100%; }
+  .equip-sheet-head .sheet-actions .btn {
+    flex: 1 1 auto;
+    padding: 0 7px;
+    font-size: 9.5px;
+    gap: 4px;
+    min-width: 0;
+  }
+  .equip-sheet-head .sheet-actions .btn .icon { width: 13px; height: 13px; }
+}
+
 /* ProntoFix integration panel & quick button */
 .prontofix-panel {
   margin: 4px 16px 12px;

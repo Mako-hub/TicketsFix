@@ -94,6 +94,10 @@ export async function renderTickets(route) {
   const priorities = ui.priorityMap();
   const activeFilters = [];
   const addChip = (key, label) => activeFilters.push({ key, label });
+  const panelFilterCount =
+    ["status", "priority", "category_id", "assignee", "tag", "sla", "view"].filter((k) => query[k]).length +
+    (query.sort && query.sort !== "updated" ? 1 : 0);
+  const panelOpen = panelFilterCount > 0;
 
   if (query.q) addChip("q", `“${query.q}”`);
   if (query.status) addChip("status", ui.statusLabel(query.status));
@@ -189,31 +193,36 @@ export async function renderTickets(route) {
           ${ui.icon("search")}
           <input class="input" id="filter-q" type="search" value="${query.q || ""}" placeholder="${t("tk_search_placeholder")}" aria-label="${t("nav_search_aria")}">
         </div>
-        <select class="select" id="filter-status" aria-label="${t("tk_col_status")}">
-          ${ui.options(statuses, query.status || "", { includeEmpty: t("tk_all_statuses") })}
-        </select>
-        <select class="select" id="filter-priority" aria-label="${t("tk_col_priority")}">
-          ${ui.options(priorities, query.priority || "", { includeEmpty: t("tk_all_priorities") })}
-        </select>
-        <select class="select" id="filter-category" aria-label="${t("tk_category_fallback")}">
-          <option value="">${t("tk_all_categories")}</option>
-          ${categories.map(
-            (category) => ui.html`<option value="${category.id}"${ui.raw(String(category.id) === String(query.category_id || "") ? " selected" : "")}>${category.name}</option>`
-          )}
-        </select>
-        ${staff ? ui.html`
-          <select class="select" id="filter-assignee" aria-label="${t("tk_assignee_fallback")}">
-            <option value="">${t("tk_all_team")}</option>
-            ${agents.map(
-              (agent) => ui.html`<option value="${agent.id}"${ui.raw(String(agent.id) === String(query.assignee || "") ? " selected" : "")}>${agent.name}</option>`
-            )}
-          </select>` : ""}
-        <select class="select" id="filter-sort" aria-label="${t("tk_sort_updated")}">
-          ${ui.options(sortMap(), query.sort || "updated")}
-        </select>
-        <button class="icon-btn sheet-reset" id="clear-filters" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${activeFilters.length ? "" : " disabled"}>
-          ${ui.icon("refresh")}
+        <button type="button" class="btn btn-sm sheet-mobile-filter-btn" id="toggle-filters" aria-expanded="${panelOpen}" aria-controls="sheet-filter-panel">
+          ${ui.icon("filter")} ${t("tk_filters")}${panelFilterCount ? ui.raw(`<span class="filter-count">${panelFilterCount}</span>`) : ""}
         </button>
+        <div class="sheet-filter-controls${panelOpen ? " is-open" : ""}" id="sheet-filter-panel">
+          <select class="select" id="filter-status" aria-label="${t("tk_col_status")}">
+            ${ui.options(statuses, query.status || "", { includeEmpty: t("tk_all_statuses") })}
+          </select>
+          <select class="select" id="filter-priority" aria-label="${t("tk_col_priority")}">
+            ${ui.options(priorities, query.priority || "", { includeEmpty: t("tk_all_priorities") })}
+          </select>
+          <select class="select" id="filter-category" aria-label="${t("tk_category_fallback")}">
+            <option value="">${t("tk_all_categories")}</option>
+            ${categories.map(
+              (category) => ui.html`<option value="${category.id}"${ui.raw(String(category.id) === String(query.category_id || "") ? " selected" : "")}>${category.name}</option>`
+            )}
+          </select>
+          ${staff ? ui.html`
+            <select class="select" id="filter-assignee" aria-label="${t("tk_assignee_fallback")}">
+              <option value="">${t("tk_all_team")}</option>
+              ${agents.map(
+                (agent) => ui.html`<option value="${agent.id}"${ui.raw(String(agent.id) === String(query.assignee || "") ? " selected" : "")}>${agent.name}</option>`
+              )}
+            </select>` : ""}
+          <select class="select" id="filter-sort" aria-label="${t("tk_sort_updated")}">
+            ${ui.options(sortMap(), query.sort || "updated")}
+          </select>
+          <button class="icon-btn sheet-reset" id="clear-filters" title="${t("tk_clear_filters")}" aria-label="${t("tk_clear_filters")}"${activeFilters.length ? "" : " disabled"}>
+            ${ui.icon("refresh")}
+          </button>
+        </div>
       </div>
 
       ${activeFilters.length ? ui.html`
@@ -278,7 +287,11 @@ export async function renderTickets(route) {
                       <td class="sc-date" title="${ui.fmtDateTime(ticket.created_at)}">${ui.fmtShortDate(ticket.created_at)}</td>
                       <td class="sc-req" title="${requester}">${requester}</td>
                       <td class="sc-subj" title="${ticket.subject}">
-                        <span class="s-subj">${ticket.subject}</span>${ticket.comments_count ? ui.html`<span class="s-meta"> (${ticket.comments_count})</span>` : ""}
+                        <span class="s-subj-line"><span class="s-subj">${ticket.subject}</span>${ticket.comments_count ? ui.html`<span class="s-meta"> (${ticket.comments_count})</span>` : ""}</span>
+                        <span class="s-mobile-meta">
+                          <span class="s-tag ${ui.raw(pri.cls)}">${pri.label}</span>
+                          <span class="s-sla ${ui.raw(sla.cls)}">${sla.label}</span>
+                        </span>
                       </td>
                       ${staff ? ui.html`<td class="sc-agent ${ticket.assignee ? "" : "is-empty"}" title="${assignee}">${assignee}</td>` : ""}
                       <td class="sc-status"><span class="s-tag ${ui.raw(st.cls)}">${st.label}</span></td>
@@ -320,6 +333,13 @@ export async function renderTickets(route) {
     mount(view) {
       view.querySelector("#new-ticket")?.addEventListener("click", () => openTicketComposer());
       view.querySelector("#empty-new")?.addEventListener("click", () => openTicketComposer());
+
+      const filterToggle = view.querySelector("#toggle-filters");
+      filterToggle?.addEventListener("click", () => {
+        const panel = view.querySelector("#sheet-filter-panel");
+        const open = panel?.classList.toggle("is-open");
+        filterToggle.setAttribute("aria-expanded", String(Boolean(open)));
+      });
 
       view.querySelector("[data-strip-reset]")?.addEventListener("click", () => go({}));
       view.querySelectorAll("[data-strip-status]").forEach((btn) => {
