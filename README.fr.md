@@ -13,15 +13,19 @@ FastAPI + SQLite (WAL) + SPA vanilla en modules ES sans dépendances frontend, s
 
 | Tableau de bord | Ticket |
 | --- | --- |
-| ![Tableau de bord](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
+| ![Tableau de bord](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v5.png) |
 
 | Tickets | Connexion |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets-v5.png) | ![Connexion](docs/screenshots/login-v2.png) |
+| ![Tickets](docs/screenshots/tickets-v6.png) | ![Connexion](docs/screenshots/login-v2.png) |
 
 | Paramètres (Mode clair) | Clients & Matériel |
 | --- | --- |
 | ![Paramètres](docs/screenshots/settings-light-v4.png) | ![Clients & Matériel](docs/screenshots/clients-v4.png) |
+
+| Parc matériel | Nouveau ticket |
+| --- | --- |
+| ![Parc matériel](docs/screenshots/equipment-v1.png) | ![Nouveau ticket](docs/screenshots/composer-v1.png) |
 
 ---
 
@@ -48,7 +52,7 @@ FastAPI + SQLite (WAL) + SPA vanilla en modules ES sans dépendances frontend, s
 
 ### Interface
 - SPA à routage par hash, sans étape de build ni framework JS.
-- **Thème sombre par défaut** (obsidienne `#07090e` + ambre `#f59e0b`) avec bascule clair/sombre persistante et polices **Inter** et **JetBrains Mono** auto-hébergées.
+- **Trois thèmes d'interface** — console phosphore ambre par défaut (obsidienne `#07090e` + ambre `#f59e0b`), variante phosphore vert et mode papier clair, persistés dans le navigateur — avec polices **Inter** et **JetBrains Mono** auto-hébergées.
 - Design responsive vérifié sur bureau (`1366px+`) et mobile (`390px`) sans débordement horizontal.
 - Accessibilité WCAG AA: contrastes vérifiés, repères ARIA (`role="tablist"`), focus visible, lien d'évitement fonctionnel, lignes navigables au clavier, piège de focus dans les modales et conservation du focus lors du filtrage.
 

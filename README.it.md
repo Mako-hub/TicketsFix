@@ -13,15 +13,19 @@ FastAPI + SQLite (WAL) + SPA vanilla ES-modules senza dipendenze frontend, senza
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
+| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v5.png) |
 
 | Ticket | Accesso |
 | --- | --- |
-| ![Lista ticket](docs/screenshots/tickets-v5.png) | ![Accesso](docs/screenshots/login-v2.png) |
+| ![Lista ticket](docs/screenshots/tickets-v6.png) | ![Accesso](docs/screenshots/login-v2.png) |
 
 | Impostazioni (Modalità chiara) | Clienti e Hardware |
 | --- | --- |
 | ![Impostazioni](docs/screenshots/settings-light-v4.png) | ![Clienti e Hardware](docs/screenshots/clients-v4.png) |
+
+| Inventario | Nuovo ticket |
+| --- | --- |
+| ![Inventario](docs/screenshots/equipment-v1.png) | ![Nuovo ticket](docs/screenshots/composer-v1.png) |
 
 ---
 
@@ -48,7 +52,7 @@ FastAPI + SQLite (WAL) + SPA vanilla ES-modules senza dipendenze frontend, senza
 
 ### Interfaccia
 - SPA con routing hash, senza build né framework JS.
-- **Tema scuro predefinito** (ossidiana `#07090e` + ambra `#f59e0b`) con switch chiaro/scuro persistente e font **Inter** e **JetBrains Mono** self-hosted.
+- **Tre temi dell'interfaccia** — console fosforo ambra predefinita (ossidiana `#07090e` + ambra `#f59e0b`), variante fosforo verde e modalità carta chiara, salvati nel browser — con font **Inter** e **JetBrains Mono** self-hosted.
 - Layout responsive verificato su desktop (`1366px+`) e mobile (`390px`) senza overflow orizzontale.
 - Accessibilità WCAG AA: contrasto verificato, landmark, schede ARIA (`role="tablist"`), focus visibile, skip link funzionante, righe navigabili da tastiera, focus trap nei modali e conservazione del focus durante la ricerca.
 

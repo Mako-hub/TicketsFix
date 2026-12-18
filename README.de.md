@@ -13,15 +13,19 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
+| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v5.png) |
 
 | Tickets | Anmeldung |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets-v5.png) | ![Anmeldung](docs/screenshots/login-v2.png) |
+| ![Tickets](docs/screenshots/tickets-v6.png) | ![Anmeldung](docs/screenshots/login-v2.png) |
 
 | Einstellungen (Hellmodus) | Kunden & Hardware |
 | --- | --- |
 | ![Einstellungen](docs/screenshots/settings-light-v4.png) | ![Kunden & Hardware](docs/screenshots/clients-v4.png) |
+
+| Geräteverwaltung | Neues Ticket |
+| --- | --- |
+| ![Geräteverwaltung](docs/screenshots/equipment-v1.png) | ![Neues Ticket](docs/screenshots/composer-v1.png) |
 
 ---
 
@@ -48,7 +52,7 @@ FastAPI + SQLite (WAL) + Vanilla-ES-Module-SPA ohne externe Frontend-Abhängigke
 
 ### Oberfläche
 - Hash-geroutete SPA ohne Build-Schritt und ohne JS-Frameworks.
-- **Dunkelmodus als Standard** (Obsidian `#07090e` + Bernstein `#f59e0b`) mit persistentem Hell-/Dunkel-Umschalter und selbst gehosteten Schriftarten **Inter** & **JetBrains Mono**.
+- **Drei Oberflächenthemen** — standardmäßig Bernstein-Phosphor-Konsole (Obsidian `#07090e` + Bernstein `#f59e0b`), grüne Phosphor-Variante und heller Papiermodus, im Browser gespeichert — mit selbst gehosteten Schriftarten **Inter** & **JetBrains Mono**.
 - Responsives Design für Desktop (`1366px+`) und Mobilgeräte (`390px`) ohne horizontales Überlaufen.
 - WCAG-AA-Barrierefreiheit: geprüfte Kontraste, Landmarks, ARIA-Tabs (`role="tablist"`), sichtbarer Fokus, funktionierender Skip-Link, per Tastatur bedienbare Ticketzeilen, Focus-Trap in Dialogen und erhaltener Fokus beim Filtern.
 - Skeleton-Loader, Leerzustände, Inline-Fehler, Toasts und `prefers-reduced-motion`.

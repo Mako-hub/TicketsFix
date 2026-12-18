@@ -13,15 +13,19 @@ FastAPI + SQLite (WAL) + vanilla ES-module SPA with zero frontend dependencies, 
 
 | Dashboard | Ticket |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v4.png) |
+| ![Dashboard](docs/screenshots/dashboard-v6.png) | ![Ticket](docs/screenshots/ticket-v5.png) |
 
 | Tickets | Sign in |
 | --- | --- |
-| ![Tickets](docs/screenshots/tickets-v5.png) | ![Login](docs/screenshots/login-v2.png) |
+| ![Tickets](docs/screenshots/tickets-v6.png) | ![Login](docs/screenshots/login-v2.png) |
 
 | Settings (Light mode) | Clients & Hardware |
 | --- | --- |
 | ![Settings](docs/screenshots/settings-light-v4.png) | ![Clients & Hardware](docs/screenshots/clients-v4.png) |
+
+| Equipment tracker | New ticket |
+| --- | --- |
+| ![Equipment tracker](docs/screenshots/equipment-v1.png) | ![New ticket](docs/screenshots/composer-v1.png) |
 
 ---
 
@@ -48,7 +52,7 @@ FastAPI + SQLite (WAL) + vanilla ES-module SPA with zero frontend dependencies, 
 
 ### Interface
 - Hash-routed SPA with zero build step and zero JS framework dependencies.
-- **Dark theme by default** (obsidian `#07090e` + amber `#f59e0b`) with persistent light/dark toggle and self-hosted **Inter** & **JetBrains Mono** fonts.
+- **Three interface themes** — amber phosphor console by default (obsidian `#07090e` + amber `#f59e0b`), green phosphor variant, and light paper mode, persisted in the browser — with self-hosted **Inter** & **JetBrains Mono** fonts.
 - Responsive layout verified on desktop (`1366px+`) and mobile (`390px`) with zero horizontal overflow.
 - WCAG AA accessibility: verified contrast, landmarks, ARIA tabs (`role="tablist"`), visible focus rings, working skip link, keyboard-navigable ticket rows, focus-trapped modals, and preserved input focus/caret while filtering.
 - Skeleton loaders, empty states, inline errors, toasts, and `prefers-reduced-motion` support.
